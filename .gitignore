@@ -1,0 +1,8 @@
+# Jangan pernah commit data toko / nomor telepon ke repo publik.
+# Data masuk lewat database Supabase, bukan lewat repo ini.
+*.csv
+*.xlsx
+*.xls
+data-*.json
+.env
+.env.*

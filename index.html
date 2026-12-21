@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Peta Rute Tim</title>
+<meta name="description" content="Peta kunjungan warung bersama tim sales: pin toko, foto, check-in, dan arsir jalan per sales.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+  :root{
+    --bg:#f4f6f8; --surface:#ffffff; --ink:#14202b; --muted:#5b6b7a;
+    --line:#dbe3ea; --brand:#0f766e; --brand-dark:#0b5a54; --brand-soft:#e0f2f0;
+    --danger:#b91c1c; --danger-soft:#fee2e2; --warn:#92400e; --warn-soft:#fef3c7;
+    --ok:#15803d; --radius:16px; --shadow:0 10px 30px rgba(15,35,55,.18);
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:var(--bg); color:var(--ink); -webkit-tap-highlight-color:transparent;
+  }
+  button{font:inherit; cursor:pointer}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+    outline:3px solid #38bdf8; outline-offset:2px;
+  }
+  .hidden{display:none !important}
+
+  /* ---------- Layar penuh (setup / login / menunggu) ---------- */
+  .screen{
+    min-height:100dvh; display:flex; flex-direction:column; align-items:center;
+    padding:24px 16px calc(24px + var(--safe-b));
+  }
+  .card{
+    width:100%; max-width:440px; background:var(--surface); border:1px solid var(--line);
+    border-radius:20px; box-shadow:var(--shadow); padding:24px 20px; margin:auto 0;
+  }
+  .logo{
+    width:56px;height:56px;border-radius:16px;background:var(--brand);color:#fff;
+    display:grid;place-items:center;font-size:30px;margin-bottom:12px;
+  }
+  h1{font-size:26px;margin:0 0 6px;line-height:1.15}
+  h2{font-size:20px;margin:0 0 8px}
+  .sub{color:var(--muted);margin:0 0 18px;line-height:1.5}
+  .steps{margin:0 0 18px;padding-left:22px;line-height:1.65}
+  .steps code{background:#eef2f6;padding:1px 6px;border-radius:6px;font-size:.92em;white-space:nowrap}
+  .note{
+    background:var(--warn-soft);color:var(--warn);border-radius:12px;
+    padding:12px 14px;line-height:1.5;font-size:14px;margin:0 0 16px;
+  }
+  .note.info{background:var(--brand-soft);color:var(--brand-dark)}
+  .tabs{display:flex;background:#eef2f6;border-radius:12px;padding:4px;margin-bottom:18px}
+  .tabs button{
+    flex:1;border:0;background:transparent;padding:12px;border-radius:9px;
+    font-weight:700;color:var(--muted);min-height:48px;
+  }
+  .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px rgba(15,35,55,.12)}
+  label{display:block;font-weight:700;margin:14px 0 6px}
+  label:first-of-type{margin-top:0}
+  input[type="text"],input[type="tel"],input[type="password"],input[type="search"],select,textarea{
+    width:100%;padding:14px;border:1.5px solid var(--line);border-radius:12px;
+    font:inherit;background:#fff;color:var(--ink);min-height:52px;
+  }
+  textarea{min-height:84px;resize:vertical}
+  .hint{color:var(--muted);font-size:13px;margin:6px 2px 0;line-height:1.45}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border:0;border-radius:14px;padding:14px 18px;min-height:54px;
+    font-weight:800;font-size:16px;text-decoration:none;text-align:center;
+  }
+  .btn-primary{background:var(--brand);color:#fff;width:100%}
+  .btn-primary:active{background:var(--brand-dark)}
+  .btn-ghost{background:#eef2f6;color:var(--ink)}
+  .btn-danger{background:var(--danger-soft);color:var(--danger)}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .form-error{
+    background:var(--danger-soft);color:var(--danger);border-radius:12px;
+    padding:12px 14px;line-height:1.5;margin:0 0 14px;font-weight:600;
+  }
+  .mt{margin-top:16px}
+
+  /* ---------- Aplikasi peta ---------- */
+  #screen-app{position:fixed;inset:0;display:flex;flex-direction:column}
+  .topbar{
+    background:var(--surface);border-bottom:1px solid var(--line);
+    padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:1200;
+  }
+  .topbar .title{
+    font-weight:900;font-size:15px;white-space:nowrap;min-width:0;flex:0 1 auto;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  .user-chip{
+    margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;flex:0 0 auto;
+    background:#eef2f6;border-radius:999px;padding:7px 10px 7px 7px;font-weight:700;
+  }
+  .user-chip .dot{width:18px;height:18px;border-radius:50%;flex:0 0 auto;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+  .user-chip .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52px}
+  .icon-btn{
+    border:0;background:#eef2f6;color:var(--ink);border-radius:12px;
+    min-width:44px;min-height:48px;padding:8px 7px;font-weight:800;flex:0 0 auto;
+  }
+  .toolbar{
+    background:var(--surface);border-bottom:1px solid var(--line);
+    padding:10px 12px;display:flex;flex-direction:column;gap:10px;z-index:1100;
+  }
+  .search-row{display:flex;gap:8px}
+  .search-row input{flex:1;min-width:0}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;border:1.5px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:999px;padding:10px 16px;font-weight:700;min-height:44px;
+  }
+  .chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .layer-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .switch{
+    display:inline-flex;align-items:center;gap:9px;border:1.5px solid var(--line);
+    background:#fff;border-radius:999px;padding:8px 14px 8px 9px;font-weight:800;min-height:46px;
+  }
+  .switch .track{
+    width:42px;height:24px;border-radius:999px;background:#cbd5e1;position:relative;flex:0 0 auto;
+    transition:background .15s;
+  }
+  .switch .track::after{
+    content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+    background:#fff;transition:left .15s;box-shadow:0 1px 4px rgba(0,0,0,.25);
+  }
+  .switch[aria-pressed="true"] .track{background:var(--brand)}
+  .switch[aria-pressed="true"] .track::after{left:21px}
+  .sales-select{flex:1;min-width:150px}
+  .sales-select select{min-height:46px;padding:10px 12px;border-radius:999px}
+
+  #map-wrap{position:relative;flex:1;min-height:0}
+  #map{position:absolute;inset:0;background:#e8eef2}
+  #brush-overlay{position:absolute;inset:0;z-index:800;touch-action:none;display:none}
+  #brush-overlay.on{display:block}
+  .map-badge{
+    position:absolute;left:56px;top:12px;z-index:900;background:rgba(20,32,43,.88);color:#fff;
+    border-radius:999px;padding:9px 14px;font-weight:800;font-size:13px;display:none;
+    align-items:center;gap:8px;max-width:calc(100% - 220px);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .map-badge.on{display:inline-flex}
+  .map-badge .dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:0 0 auto}
+  .map-status{
+    position:absolute;left:50%;transform:translateX(-50%);bottom:96px;z-index:900;
+    background:rgba(20,32,43,.88);color:#fff;border-radius:999px;padding:9px 16px;
+    font-weight:700;font-size:14px;display:none;white-space:nowrap;max-width:calc(100% - 24px);
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  .map-status.on{display:block}
+  .mode-toggle{
+    position:absolute;right:12px;top:12px;z-index:900;display:flex;flex-direction:column;gap:8px;
+  }
+  .mode-toggle button{
+    border:0;border-radius:14px;min-height:52px;padding:12px 16px;font-weight:900;
+    background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:2px solid transparent;
+  }
+  .mode-toggle button[aria-pressed="true"]{background:var(--brand);color:#fff}
+  .fab-checkin{
+    position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(18px + var(--safe-b));z-index:950;
+    background:var(--brand);color:#fff;border:0;border-radius:999px;
+    padding:16px 28px;font-size:18px;font-weight:900;min-height:60px;
+    box-shadow:0 12px 28px rgba(11,90,84,.4);white-space:nowrap;
+  }
+  .fab-checkin:active{background:var(--brand-dark)}
+  .brush-panel{
+    position:absolute;left:12px;right:12px;bottom:calc(92px + var(--safe-b));z-index:960;
+    background:var(--surface);border:1px solid var(--line);border-radius:18px;
+    box-shadow:var(--shadow);padding:14px;display:none;
+  }
+  .brush-panel.on{display:block}
+  .brush-panel .bp-title{font-weight:900;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  .brush-panel .bp-title .dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+  .preset-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+  .preset{
+    border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 4px;
+    font-weight:800;font-size:13px;min-height:56px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:7px;color:var(--ink);
+  }
+  .preset[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft)}
+  .preset .line{width:70%;border-radius:999px;background:currentColor}
+  .brush-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .brush-actions button{
+    border:0;background:#eef2f6;border-radius:12px;min-height:50px;
+    font-weight:800;padding:10px 6px;color:var(--ink);
+  }
+  .brush-actions button[aria-pressed="true"]{background:var(--warn-soft);color:var(--warn)}
+  .brush-actions button.danger{background:var(--danger-soft);color:var(--danger)}
+
+  /* Pin toko */
+  .pin-icon{background:transparent;border:0}
+  .pin{
+    width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);
+    border:2.5px solid #fff;box-shadow:0 3px 10px rgba(15,35,55,.4);
+    display:grid;place-items:center;margin:0 auto;
+  }
+  .pin span{transform:rotate(45deg);color:#fff;font-size:14px;font-weight:900;line-height:1}
+  .marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background:rgba(15,118,110,.35)}
+  .marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{
+    background:var(--brand);color:#fff;font-weight:900;
+  }
+
+  /* ---------- Bottom sheet ---------- */
+  .sheet-backdrop{
+    position:fixed;inset:0;background:rgba(15,35,55,.45);z-index:1300;display:none;
+  }
+  .sheet-backdrop.on{display:block}
+  .sheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:1400;background:var(--surface);
+    border-radius:22px 22px 0 0;box-shadow:var(--shadow);max-height:92dvh;overflow-y:auto;
+    padding:10px 18px calc(20px + var(--safe-b));display:none;
+  }
+  .sheet.on{display:block}
+  .sheet .grab{width:48px;height:5px;border-radius:999px;background:#cbd5e1;margin:4px auto 14px}
+  .sheet .sheet-head{display:flex;align-items:flex-start;gap:12px}
+  .sheet .sheet-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+  .close-btn{
+    border:0;background:#eef2f6;border-radius:50%;width:46px;height:46px;flex:0 0 auto;
+    font-size:20px;font-weight:900;color:var(--ink);
+  }
+  .detail-photo{
+    width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;background:#e8eef2;
+    display:block;margin-bottom:14px;
+  }
+  .detail-photo-empty{
+    width:100%;aspect-ratio:4/3;border-radius:16px;background:#eef2f6;color:var(--muted);
+    display:grid;place-items:center;font-weight:800;margin-bottom:14px;text-align:center;padding:16px;
+  }
+  .status-badge{
+    display:inline-flex;align-items:center;gap:7px;border-radius:999px;
+    padding:6px 12px;font-weight:900;font-size:14px;margin-bottom:10px;
+  }
+  .status-badge .dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff}
+  .kv{display:grid;grid-template-columns:118px 1fr;gap:8px 12px;margin:0 0 16px;line-height:1.5}
+  .kv dt{color:var(--muted);font-weight:700}
+  .kv dd{margin:0;overflow-wrap:anywhere}
+  .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .btn-row .btn{width:100%}
+  .btn-wa{background:#22c55e;color:#fff}
+  .btn-maps{background:#2563eb;color:#fff}
+  .photo-preview{width:100%;border-radius:14px;margin-top:10px;display:none}
+  .photo-preview.on{display:block}
+  .dup-warning{
+    background:var(--warn-soft);color:#713f12;border-radius:14px;padding:14px;
+    line-height:1.55;margin:14px 0;
+  }
+  .dup-warning strong{display:block;margin-bottom:4px}
+  .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .result-grid button{
+    border:1.5px solid var(--line);background:#fff;border-radius:14px;min-height:56px;
+    font-weight:800;padding:12px 8px;color:var(--ink);
+  }
+  .result-grid button[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft)}
+  .list-item{
+    display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    border:1px solid var(--line);background:#fff;border-radius:14px;
+    padding:14px;margin-bottom:10px;color:var(--ink);
+  }
+  .list-item .grow{flex:1;min-width:0}
+  .list-item .name{font-weight:900;overflow-wrap:anywhere}
+  .list-item .meta{color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+  .legend-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-bottom:16px}
+  .legend-item{display:flex;align-items:center;gap:9px;font-weight:700;min-width:0}
+  .legend-item .dot{width:18px;height:18px;border-radius:50%;flex:0 0 auto;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+  .legend-item .lname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .empty-state{
+    text-align:center;color:var(--muted);padding:28px 12px;line-height:1.6;font-weight:600;
+  }
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(-12px);
+    top:calc(10px + env(safe-area-inset-top,0px));z-index:2000;background:var(--ink);color:#fff;
+    border-radius:14px;padding:14px 18px;font-weight:700;line-height:1.45;
+    max-width:calc(100% - 32px);width:max-content;opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;box-shadow:var(--shadow);text-align:center;
+  }
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.error{background:var(--danger)}
+  @media (min-width:720px){
+    .sheet{left:50%;right:auto;transform:translateX(-50%);width:560px;border-radius:22px;bottom:18px}
+    .brush-panel{left:50%;right:auto;transform:translateX(-50%);width:560px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .toast,.switch .track,.switch .track::after{transition:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LAYAR SETUP (config masih placeholder) ================= -->
+<section id="screen-setup" class="screen hidden" aria-labelledby="setup-title">
+  <div class="card">
+    <div class="logo" aria-hidden="true">🗺️</div>
+    <h1 id="setup-title">Peta Rute Tim</h1>
+    <p class="sub">Website-nya sudah siap, tinggal disambungkan ke database Supabase. Ini bukan error — memang belum diisi.</p>
+    <ol class="steps">
+      <li>Buat proyek gratis di <strong>supabase.com</strong>, pilih region <strong>Singapore</strong>.</li>
+      <li>Buka <strong>SQL Editor</strong>, tempel isi file <code>schema.sql</code>, lalu Run.</li>
+      <li>Di <strong>Authentication → Settings</strong>, matikan <strong>Confirm email</strong>.</li>
+      <li>Salin <strong>Project URL</strong> dan <strong>anon public key</strong> dari Project Settings → API ke file <code>config.js</code>.</li>
+      <li>Muat ulang halaman ini, daftar pakai nomor WA, lalu jadikan dirimu admin lewat SQL di akhir <code>schema.sql</code>.</li>
+    </ol>
+    <p class="note">Panduan lengkap langkah demi langkah ada di file <strong>README-DEPLOY.md</strong>. Jangan pernah menaruh <strong>service_role key</strong> di website ini.</p>
+  </div>
+</section>
+
+<!-- ================= LAYAR LOGIN / DAFTAR ================= -->
+<section id="screen-auth" class="screen hidden" aria-labelledby="auth-title">
+  <div class="card">
+    <div class="logo" aria-hidden="true">🗺️</div>
+    <h1 id="auth-title">Peta Rute Tim</h1>
+    <p class="sub">Peta kunjungan warung bersama. Masuk pakai nomor WhatsApp dan PIN kamu.</p>
+
+    <div class="tabs" role="tablist" aria-label="Masuk atau daftar">
+      <button type="button" id="tab-login" role="tab" aria-selected="true">Masuk</button>
+      <button type="button" id="tab-register" role="tab" aria-selected="false">Daftar</button>
+    </div>
+
+    <p id="auth-error" class="form-error hidden" role="alert"></p>
+
+    <form id="form-auth" novalidate>
+      <div id="field-nama" class="hidden">
+        <label for="input-nama">Nama kamu</label>
+        <input id="input-nama" type="text" autocomplete="name" placeholder="Contoh: Bian" maxlength="60">
+      </div>
+
+      <label for="input-wa">Nomor WhatsApp</label>
+      <input id="input-wa" type="tel" autocomplete="tel" inputmode="tel"
+             placeholder="Contoh: 0812 3456 7890">
+      <p class="hint">Nomor ini jadi ID login kamu, sekaligus yang terlihat teman satu tim.</p>
+
+      <label for="input-pin">PIN (minimal 6 angka)</label>
+      <input id="input-pin" type="password" autocomplete="current-password"
+             inputmode="numeric" placeholder="6 angka atau lebih" maxlength="32">
+      <p class="hint" id="pin-hint">PIN ini kata sandi akunmu. Jangan pakai tanggal lahir.</p>
+
+      <button type="submit" id="btn-auth" class="btn btn-primary mt">Masuk</button>
+    </form>
+  </div>
+</section>
+
+<!-- ================= LAYAR MENUNGGU PERSETUJUAN ================= -->
+<section id="screen-waiting" class="screen hidden" aria-labelledby="waiting-title">
+  <div class="card">
+    <div class="logo" aria-hidden="true">⏳</div>
+    <h1 id="waiting-title">Menunggu persetujuan</h1>
+    <p class="sub" id="waiting-text">
+      Akunmu sudah terdaftar, tapi belum disetujui admin. Minta Bian menyetujui
+      akunmu dari panel Admin, lalu tekan tombol di bawah.
+    </p>
+    <button type="button" id="btn-recheck" class="btn btn-primary">Saya sudah disetujui, cek lagi</button>
+    <button type="button" id="btn-waiting-logout" class="btn btn-ghost mt" style="width:100%">Keluar</button>
+  </div>
+</section>
+
+<!-- ================= APLIKASI PETA ================= -->
+<main id="screen-app" class="hidden" aria-label="Peta kunjungan warung">
+  <header class="topbar">
+    <span class="title">🗺️ Peta Rute</span>
+    <span class="user-chip" title="User yang sedang login">
+      <span class="dot" id="my-dot" aria-hidden="true"></span>
+      <span class="uname" id="my-name">—</span>
+    </span>
+    <button type="button" id="btn-admin" class="icon-btn hidden">Admin</button>
+    <button type="button" id="btn-logout" class="icon-btn">Keluar</button>
+  </header>
+
+  <div class="toolbar">
+    <div class="search-row">
+      <input id="input-search" type="search" placeholder="Cari nama toko, jalan, atau nomor telepon…"
+             aria-label="Cari toko berdasarkan nama, jalan, atau nomor telepon">
+    </div>
+    <div class="chips" role="group" aria-label="Filter kunjungan">
+      <button type="button" class="chip" data-filter="semua" aria-pressed="true">Semua</button>
+      <button type="button" class="chip" data-filter="hari-ini" aria-pressed="false">Hari ini</button>
+      <button type="button" class="chip" data-filter="minggu-ini" aria-pressed="false">Minggu ini</button>
+      <button type="button" class="chip" data-filter="refuse" aria-pressed="false">Refuse</button>
+    </div>
+    <div class="layer-row">
+      <button type="button" id="toggle-pin" class="switch" aria-pressed="true">
+        <span class="track" aria-hidden="true"></span>Pin toko
+      </button>
+      <button type="button" id="toggle-arsir" class="switch" aria-pressed="true">
+        <span class="track" aria-hidden="true"></span>Arsir jalan
+      </button>
+      <span class="sales-select">
+        <select id="select-sales" aria-label="Filter per sales">
+          <option value="">Semua sales</option>
+        </select>
+      </span>
+      <button type="button" id="btn-legend" class="chip" aria-label="Buka legenda warna">🎨 Legenda</button>
+    </div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map" aria-label="Peta area kunjungan"></div>
+    <div id="brush-overlay" aria-hidden="true"></div>
+    <span id="brush-badge" class="map-badge"><span class="dot" id="brush-badge-dot"></span>Mode brush aktif</span>
+    <span id="map-status" class="map-status" role="status"></span>
+
+    <div class="mode-toggle" role="group" aria-label="Mode peta">
+      <button type="button" id="mode-geser" aria-pressed="true">✋ Geser peta</button>
+      <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush arsir</button>
+    </div>
+
+    <div id="brush-panel" class="brush-panel" aria-label="Panel brush arsir">
+      <p class="bp-title"><span class="dot" id="brush-panel-dot"></span>Arsir jalanmu</p>
+      <div class="preset-row" role="group" aria-label="Ketebalan brush">
+        <button type="button" class="preset" data-size="2" aria-pressed="true">
+          <span class="line" style="height:2px"></span>Sangat tipis
+        </button>
+        <button type="button" class="preset" data-size="3" aria-pressed="false">
+          <span class="line" style="height:3px"></span>Tipis
+        </button>
+        <button type="button" class="preset" data-size="4.5" aria-pressed="false">
+          <span class="line" style="height:4.5px"></span>Sedang
+        </button>
+        <button type="button" class="preset" data-size="7" aria-pressed="false">
+          <span class="line" style="height:7px"></span>Tebal
+        </button>
+      </div>
+      <div class="brush-actions">
+        <button type="button" id="btn-undo">↩️ Undo</button>
+        <button type="button" id="btn-eraser" aria-pressed="false">🧽 Penghapus</button>
+        <button type="button" id="btn-clear-mine" class="danger">Hapus arsir saya</button>
+      </div>
+    </div>
+
+    <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in di sini</button>
+  </div>
+</main>
+
+<div id="sheet-backdrop" class="sheet-backdrop"></div>
+
+<!-- ================= DETAIL TOKO ================= -->
+<section id="sheet-detail" class="sheet" role="dialog" aria-modal="true" aria-labelledby="detail-nama">
+  <div class="grab" aria-hidden="true"></div>
+  <div id="detail-content"></div>
+</section>
+
+<!-- ================= FORM CHECK-IN ================= -->
+<section id="sheet-checkin" class="sheet" role="dialog" aria-modal="true" aria-labelledby="checkin-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="checkin-title">Check-in kunjungan</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup form check-in">✕</button>
+  </div>
+  <p class="note info" id="checkin-location-note">Mengambil titik GPS…</p>
+  <p id="checkin-error" class="form-error hidden" role="alert"></p>
+
+  <form id="form-checkin" novalidate>
+    <label for="ci-nama">Nama toko / warung</label>
+    <input id="ci-nama" type="text" placeholder="Contoh: Warung Barokah" maxlength="120" required>
+
+    <label for="ci-jalan">Nama jalan</label>
+    <input id="ci-jalan" type="text" placeholder="Contoh: Jalan Raya Hankam" maxlength="160">
+
+    <label for="ci-telepon">Nomor telepon toko (kalau ada)</label>
+    <input id="ci-telepon" type="tel" inputmode="tel" placeholder="Contoh: 0812 3456 7890">
+
+    <label>Hasil kunjungan</label>
+    <div class="result-grid" role="group" aria-label="Hasil kunjungan">
+      <button type="button" data-hasil="new_member" aria-pressed="false">🟢 New Member</button>
+      <button type="button" data-hasil="reactive" aria-pressed="false">🟢 Reactive</button>
+      <button type="button" data-hasil="dikunjungi" aria-pressed="true">🟡 Sudah dikunjungi</button>
+      <button type="button" data-hasil="refuse" aria-pressed="false">🔴 Refuse</button>
+      <button type="button" data-hasil="tutup" aria-pressed="false">⚫ Tutup</button>
+    </div>
+
+    <label for="ci-catatan">Catatan</label>
+    <textarea id="ci-catatan" placeholder="Contoh: pemiliknya minta didatangi lagi minggu depan" maxlength="500"></textarea>
+
+    <label for="ci-foto">Foto warung</label>
+    <input id="ci-foto" type="file" accept="image/*" capture="environment">
+    <p class="hint">Foto otomatis dikecilkan sebelum diupload supaya hemat kuota.</p>
+    <img id="ci-foto-preview" class="photo-preview" alt="Pratinjau foto warung yang dipilih">
+
+    <div id="dup-warning" class="dup-warning hidden" role="alert"></div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" id="btn-save-checkin" class="btn btn-primary">Simpan check-in</button>
+    </div>
+  </form>
+</section>
+
+<!-- ================= HASIL PENCARIAN ================= -->
+<section id="sheet-search" class="sheet" role="dialog" aria-modal="true" aria-labelledby="search-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="search-title">Hasil pencarian</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup hasil pencarian">✕</button>
+  </div>
+  <div id="search-results"></div>
+</section>
+
+<!-- ================= LEGENDA ================= -->
+<section id="sheet-legend" class="sheet" role="dialog" aria-modal="true" aria-labelledby="legend-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="legend-title">Legenda warna</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup legenda">✕</button>
+  </div>
+  <h3>Status pin toko</h3>
+  <div class="legend-grid" id="legend-status"></div>
+  <h3>Warna arsir tiap sales</h3>
+  <div class="legend-grid" id="legend-users"></div>
+</section>
+
+<!-- ================= PANEL ADMIN ================= -->
+<section id="sheet-admin" class="sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="admin-title">Panel Admin</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup panel admin">✕</button>
+  </div>
+  <h3>Menunggu persetujuan</h3>
+  <div id="admin-pending"></div>
+  <h3 class="mt">User aktif</h3>
+  <div id="admin-active"></div>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   PETA RUTE TIM — aplikasi satu file
+   Frontend statik (GitHub Pages) + Supabase (Auth, database, realtime,
+   storage foto). Login: nomor WA sebagai ID + PIN sebagai kata sandi,
+   dipetakan ke email turunan wa<nomor>@peta-rute-tim.local di Supabase
+   Auth. Keamanan data dijaga RLS di schema.sql, bukan di file ini.
+   ===================================================================== */
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+const STATUS = {
+  belum:      { label: "Belum dikunjungi", color: "#2563eb", symbol: "•" },
+  member:     { label: "Member",           color: "#16a34a", symbol: "✓" },
+  dikunjungi: { label: "Sudah dikunjungi", color: "#eab308", symbol: "!" },
+  refuse:     { label: "Refuse",           color: "#dc2626", symbol: "✕" },
+  tutup:      { label: "Tutup",            color: "#6b7280", symbol: "—" }
+};
+const HASIL_LABEL = {
+  new_member: "New Member", reactive: "Reactive",
+  dikunjungi: "Sudah dikunjungi", refuse: "Refuse", tutup: "Tutup"
+};
+const HASIL_KE_STATUS = {
+  new_member: "member", reactive: "member", dikunjungi: "dikunjungi",
+  refuse: "refuse", tutup: "tutup"
+};
+// Warna khas user (arsir). Sengaja menghindari hijau/kuning/merah/abu
+// supaya tidak tertukar dengan warna status pin.
+const USER_COLORS = ["#2563eb","#7c3aed","#db2777","#ea580c","#0891b2","#4f46e5",
+                     "#c026d3","#0f766e","#b45309","#be185d","#1d4ed8","#9333ea"];
+
+const state = {
+  sb: null,            // klien Supabase
+  user: null,          // auth user
+  profile: null,       // baris profiles milik user login
+  profiles: new Map(), // id -> profil semua user approved (+ diri sendiri)
+  map: null,
+  cluster: null,
+  arsirLayer: null,
+  markers: new Map(),  // toko id -> marker
+  tokoCache: new Map(),// toko id -> baris toko
+  arsirLines: new Map(),// arsir id -> polyline
+  filter: "semua",
+  filterSales: "",
+  showPin: true,
+  showArsir: true,
+  brushMode: false,
+  brushSize: 2,        // Sangat tipis, sesuai permintaan Bian
+  eraser: false,
+  drawing: null,       // {points: [[lat,lng]...], line}
+  checkin: null,       // {lat, lng, tokoId|null, dupConfirmed}
+  hasil: "dikunjungi",
+  fotoBlob: null,
+  realtimeChannel: null,
+  authMode: "login",
+  busy: false
+};
+
+/* ------------------------- util ------------------------- */
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+let toastTimer = null;
+function toast(msg, isError) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.toggle("error", !!isError);
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), isError ? 6000 : 3600);
+}
+
+function mapStatus(msg) {
+  const el = $("#map-status");
+  if (!msg) { el.classList.remove("on"); el.textContent = ""; return; }
+  el.textContent = msg;
+  el.classList.add("on");
+}
+
+// 0812... / +62 812... / 812... -> 62812...
+function normalizeWA(raw) {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("62")) return d;
+  if (d.startsWith("0")) return "62" + d.slice(1);
+  if (d.startsWith("8")) return "62" + d;
+  return d;
+}
+function validWA(wa) { return /^628\d{7,12}$/.test(wa); }
+function waEmail(wa) { return "wa" + wa + "@peta-rute-tim.local"; }
+function pinPassword(pin) { return "pin-wa-" + pin; }
+
+function colorForWA(wa) {
+  let h = 0;
+  for (const ch of wa) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return USER_COLORS[h % USER_COLORS.length];
+}
+
+function fmtWaktu(iso) {
+  if (!iso) return "belum pernah";
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return "hari ini " + jam;
+  if (d.toDateString() === yesterday.toDateString()) return "kemarin " + jam;
+  return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) + " " + jam;
+}
+
+function haversineM(lat1, lng1, lat2, lng2) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function friendlyError(err, fallback) {
+  const m = String((err && err.message) || err || "");
+  if (/Invalid login credentials/i.test(m))
+    return "Nomor WA atau PIN salah. Cek lagi, atau daftar dulu kalau belum punya akun.";
+  if (/already registered|already exists/i.test(m))
+    return "Nomor WA ini sudah terdaftar. Silakan masuk, bukan daftar lagi.";
+  if (/Email not confirmed/i.test(m))
+    return "Akun belum bisa masuk karena konfirmasi email masih menyala di Supabase. Minta admin mematikan \"Confirm email\" di Authentication → Settings.";
+  if (/duplicate key|profiles_wa_key/i.test(m))
+    return "Nomor WA ini sudah dipakai akun lain.";
+  if (/row-level security|permission denied/i.test(m))
+    return "Akunmu belum disetujui admin, jadi data belum bisa diakses.";
+  if (/Failed to fetch|NetworkError|fetch/i.test(m))
+    return "Koneksi bermasalah. Cek sinyal/internet lalu coba lagi.";
+  if (/Password should be/i.test(m))
+    return "PIN terlalu pendek. Pakai minimal 6 angka.";
+  return fallback || ("Terjadi kesalahan: " + m);
+}
+
+function debounce(fn, ms) {
+  let t = null;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function showScreen(id) {
+  ["screen-setup", "screen-auth", "screen-waiting", "screen-app"].forEach((s) => {
+    $("#" + s).classList.toggle("hidden", s !== id);
+  });
+  if (id === "screen-app" && state.map) {
+    setTimeout(() => state.map.invalidateSize(), 60);
+  }
+}
+
+/* ------------------------- bottom sheet ------------------------- */
+
+let openSheetId = null;
+function openSheet(id) {
+  closeSheets();
+  openSheetId = id;
+  $("#sheet-backdrop").classList.add("on");
+  $("#" + id).classList.add("on");
+  const focusable = $("#" + id).querySelector("input,button:not(.close-btn)");
+  if (focusable) setTimeout(() => focusable.focus({ preventScroll: true }), 80);
+}
+function closeSheets() {
+  openSheetId = null;
+  $("#sheet-backdrop").classList.remove("on");
+  $$(".sheet").forEach((s) => s.classList.remove("on"));
+}
+$("#sheet-backdrop").addEventListener("click", closeSheets);
+$$("[data-close]").forEach((b) => b.addEventListener("click", closeSheets));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheets(); });
+
+/* ------------------------- auth ------------------------- */
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $("#tab-login").setAttribute("aria-selected", mode === "login" ? "true" : "false");
+  $("#tab-register").setAttribute("aria-selected", mode === "register" ? "true" : "false");
+  $("#field-nama").classList.toggle("hidden", mode !== "register");
+  $("#btn-auth").textContent = mode === "register" ? "Daftar" : "Masuk";
+  $("#input-pin").autocomplete = mode === "register" ? "new-password" : "current-password";
+  $("#auth-error").classList.add("hidden");
+}
+$("#tab-login").addEventListener("click", () => setAuthMode("login"));
+$("#tab-register").addEventListener("click", () => setAuthMode("register"));
+
+function authError(msg) {
+  const el = $("#auth-error");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+
+async function fetchMyProfile() {
+  const { data, error } = await state.sb
+    .from("profiles").select("*").eq("id", state.user.id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  if (state.busy) return;
+  const wa = normalizeWA($("#input-wa").value);
+  const pin = $("#input-pin").value.trim();
+  const nama = $("#input-nama").value.trim();
+  $("#auth-error").classList.add("hidden");
+
+  if (!validWA(wa)) return authError("Nomor WhatsApp tidak valid. Contoh yang benar: 0812 3456 7890.");
+  if (!/^\d{6,}$/.test(pin)) return authError("PIN harus angka, minimal 6 digit.");
+  if (state.authMode === "register" && nama.length < 2)
+    return authError("Isi nama kamu dulu, supaya teman satu tim mengenalimu di peta.");
+
+  state.busy = true;
+  const btn = $("#btn-auth");
+  btn.disabled = true;
+  btn.textContent = state.authMode === "register" ? "Mendaftarkan…" : "Masuk…";
+  try {
+    if (state.authMode === "register") {
+      const { data, error } = await state.sb.auth.signUp({
+        email: waEmail(wa), password: pinPassword(pin)
+      });
+      if (error) throw error;
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error("User already registered");
+      }
+      if (!data.session) {
+        // Confirm email masih menyala di Supabase.
+        throw new Error("Email not confirmed");
+      }
+      state.user = data.user;
+      const { error: pErr } = await state.sb.from("profiles").insert({
+        id: state.user.id, nama, wa, warna: colorForWA(wa)
+      });
+      if (pErr) throw pErr;
+      toast("Pendaftaran diterima. Akunmu menunggu persetujuan admin.");
+    } else {
+      const { data, error } = await state.sb.auth.signInWithPassword({
+        email: waEmail(wa), password: pinPassword(pin)
+      });
+      if (error) throw error;
+      state.user = data.user;
+    }
+    await afterLogin();
+  } catch (err) {
+    authError(friendlyError(err));
+  } finally {
+    state.busy = false;
+    btn.disabled = false;
+    btn.textContent = state.authMode === "register" ? "Daftar" : "Masuk";
+  }
+}
+$("#form-auth").addEventListener("submit", handleAuthSubmit);
+
+async function afterLogin() {
+  let profile = null;
+  try {
+    profile = await fetchMyProfile();
+  } catch (err) {
+    toast(friendlyError(err, "Gagal membaca profil."), true);
+  }
+  if (!profile) {
+    // Akun Auth ada tapi profil belum (mis. daftar terputus di tengah).
+    // Minta nama lalu buat profilnya sekarang.
+    showScreen("screen-auth");
+    setAuthMode("register");
+    authError("Akunmu ada, tapi profilnya belum lengkap. Isi nama, nomor WA, dan PIN yang sama, lalu tekan Daftar untuk melengkapinya. Kalau muncul pesan nomor sudah terdaftar, hubungi admin.");
+    return;
+  }
+  state.profile = profile;
+  if (!profile.approved) {
+    $("#waiting-text").textContent =
+      "Halo " + profile.nama + ", akunmu (" + profile.wa + ") sudah terdaftar tapi belum disetujui admin. " +
+      "Minta Bian menyetujui akunmu dari panel Admin, lalu tekan tombol di bawah.";
+    showScreen("screen-waiting");
+    subscribeRealtime(); // supaya begitu disetujui, layar langsung berubah
+    return;
+  }
+  await enterApp();
+}
+
+$("#btn-recheck").addEventListener("click", async () => {
+  try {
+    const profile = await fetchMyProfile();
+    if (profile && profile.approved) {
+      state.profile = profile;
+      await enterApp();
+    } else {
+      toast("Belum disetujui. Minta Bian membuka panel Admin di aplikasinya.");
+    }
+  } catch (err) {
+    toast(friendlyError(err), true);
+  }
+});
+
+async function doLogout() {
+  try { await state.sb.auth.signOut(); } catch (e) { /* tetap keluar lokal */ }
+  if (state.realtimeChannel) {
+    state.sb.removeChannel(state.realtimeChannel);
+    state.realtimeChannel = null;
+  }
+  state.user = null;
+  state.profile = null;
+  state.profiles.clear();
+  state.markers.clear();
+  state.tokoCache.clear();
+  state.arsirLines.clear();
+  closeSheets();
+  showScreen("screen-auth");
+  toast("Sudah keluar. Sampai jumpa di jalan.");
+}
+$("#btn-logout").addEventListener("click", doLogout);
+$("#btn-waiting-logout").addEventListener("click", doLogout);
+
+/* ------------------------- masuk aplikasi ------------------------- */
+
+async function enterApp() {
+  showScreen("screen-app");
+  $("#my-name").textContent = state.profile.nama;
+  $("#my-dot").style.background = state.profile.warna;
+  $("#brush-badge-dot").style.background = state.profile.warna;
+  $("#brush-panel-dot").style.background = state.profile.warna;
+  $("#btn-admin").classList.toggle("hidden", state.profile.role !== "admin");
+  if (!state.map) initMap();
+  await loadProfiles();
+  await Promise.all([loadPins(), loadArsir()]);
+  subscribeRealtime();
+  setTimeout(() => state.map.invalidateSize(), 80);
+}
+
+async function loadProfiles() {
+  const { data, error } = await state.sb
+    .from("profiles").select("*").order("nama");
+  if (error) { toast(friendlyError(error, "Gagal memuat daftar sales."), true); return; }
+  state.profiles = new Map((data || []).map((p) => [p.id, p]));
+  if (state.profile) state.profiles.set(state.profile.id, state.profile);
+
+  const sel = $("#select-sales");
+  const current = sel.value;
+  sel.innerHTML = '<option value="">Semua sales</option>' +
+    (data || []).filter((p) => p.approved)
+      .map((p) => `<option value="${esc(p.id)}">${esc(p.nama)}</option>`).join("");
+  sel.value = current;
+  renderLegend();
+}
+
+function profileName(id) {
+  if (!id) return "—";
+  const p = state.profiles.get(id);
+  return p ? p.nama : "sales lain";
+}
+
+/* ------------------------- peta & pin ------------------------- */
+
+function initMap() {
+  state.map = L.map("map", { zoomControl: true })
+    .setView([-6.2993, 106.8995], 14); // Cipayung, Jakarta Timur
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(state.map);
+
+  state.cluster = L.markerClusterGroup({
+    maxClusterRadius: 55,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false
+  });
+  state.arsirLayer = L.layerGroup();
+  if (state.showPin) state.cluster.addTo(state.map);
+  if (state.showArsir) state.arsirLayer.addTo(state.map);
+
+  state.map.on("moveend zoomend", debounce(() => loadPins(), 450));
+  setupBrush();
+}
+
+function pinIcon(status) {
+  const s = STATUS[status] || STATUS.belum;
+  return L.divIcon({
+    className: "pin-icon",
+    html: `<div class="pin" style="background:${s.color}"><span>${s.symbol}</span></div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 32]
+  });
+}
+
+function passesFilter(t) {
+  if (state.filter === "refuse" && t.status !== "refuse") return false;
+  if (state.filterSales && t.last_visit_by !== state.filterSales) return false;
+  if (state.filter === "hari-ini" || state.filter === "minggu-ini") {
+    if (!t.last_visit_at) return false;
+    const when = new Date(t.last_visit_at);
+    const start = new Date();
+    if (state.filter === "hari-ini") start.setHours(0, 0, 0, 0);
+    else { // minggu ini: sejak Senin
+      const day = (start.getDay() + 6) % 7;
+      start.setDate(start.getDate() - day);
+      start.setHours(0, 0, 0, 0);
+    }
+    if (when < start) return false;
+  }
+  return true;
+}
+
+async function loadPins() {
+  if (!state.map || !state.profile) return;
+  const b = state.map.getBounds().pad(0.15);
+  mapStatus("Memuat pin di area ini…");
+  let q = state.sb.from("toko").select("*")
+    .gte("lat", b.getSouth()).lte("lat", b.getNorth())
+    .gte("lng", b.getWest()).lte("lng", b.getEast())
+    .order("last_visit_at", { ascending: false, nullsFirst: false })
+    .limit(1000);
+  if (state.filter === "refuse") q = q.eq("status", "refuse");
+  if (state.filterSales) q = q.eq("last_visit_by", state.filterSales);
+  if (state.filter === "hari-ini" || state.filter === "minggu-ini") {
+    const start = new Date();
+    if (state.filter === "hari-ini") start.setHours(0, 0, 0, 0);
+    else {
+      const day = (start.getDay() + 6) % 7;
+      start.setDate(start.getDate() - day);
+      start.setHours(0, 0, 0, 0);
+    }
+    q = q.gte("last_visit_at", start.toISOString());
+  }
+  const { data, error } = await q;
+  mapStatus("");
+  if (error) { toast(friendlyError(error, "Gagal memuat pin toko."), true); return; }
+
+  const seen = new Set();
+  (data || []).forEach((t) => { seen.add(t.id); upsertMarker(t); });
+  // Buang marker yang sudah di luar area / tidak lolos filter.
+  for (const [id, marker] of Array.from(state.markers.entries())) {
+    if (!seen.has(id)) {
+      state.cluster.removeLayer(marker);
+      state.markers.delete(id);
+    }
+  }
+  if ((data || []).length >= 1000) {
+    mapStatus("Menampilkan 1.000 pin terdekat — zoom in untuk area lebih sempit");
+    setTimeout(() => mapStatus(""), 4200);
+  }
+}
+
+function upsertMarker(t) {
+  state.tokoCache.set(t.id, t);
+  if (!state.map || !state.cluster) return; // realtime bisa datang sebelum peta siap
+  const existing = state.markers.get(t.id);
+  if (!passesFilter(t)) {
+    if (existing) { state.cluster.removeLayer(existing); state.markers.delete(t.id); }
+    return;
+  }
+  if (existing) {
+    existing.setLatLng([t.lat, t.lng]);
+    existing.setIcon(pinIcon(t.status));
+    return;
+  }
+  const marker = L.marker([t.lat, t.lng], { icon: pinIcon(t.status), title: t.nama });
+  marker.on("click", () => openDetail(t.id));
+  state.markers.set(t.id, marker);
+  state.cluster.addLayer(marker);
+}
+
+function removeMarker(id) {
+  const marker = state.markers.get(id);
+  if (marker && state.cluster) state.cluster.removeLayer(marker);
+  state.markers.delete(id);
+  state.tokoCache.delete(id);
+}
+
+/* filter, lapisan, pencarian */
+$$(".chip[data-filter]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.filter = chip.dataset.filter;
+    $$(".chip[data-filter]").forEach((c) =>
+      c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+    loadPins();
+  });
+});
+$("#select-sales").addEventListener("change", (e) => {
+  state.filterSales = e.target.value;
+  loadPins();
+});
+$("#toggle-pin").addEventListener("click", () => {
+  state.showPin = !state.showPin;
+  $("#toggle-pin").setAttribute("aria-pressed", String(state.showPin));
+  if (state.showPin) state.cluster.addTo(state.map);
+  else state.map.removeLayer(state.cluster);
+  if (!state.showPin) toast("Pin toko disembunyikan. Datanya tetap ada, tinggal nyalakan lagi saklarnya.");
+});
+$("#toggle-arsir").addEventListener("click", () => {
+  state.showArsir = !state.showArsir;
+  $("#toggle-arsir").setAttribute("aria-pressed", String(state.showArsir));
+  if (state.showArsir) state.arsirLayer.addTo(state.map);
+  else state.map.removeLayer(state.arsirLayer);
+});
+
+const doSearch = debounce(async (raw) => {
+  const q = raw.trim().replace(/[,()%]/g, " ").trim();
+  if (q.length < 2) return;
+  const digits = q.replace(/\D/g, "");
+  const orParts = [`nama.ilike.%${q}%`, `jalan.ilike.%${q}%`];
+  if (digits.length >= 4) orParts.push(`telepon.ilike.%${digits}%`);
+  $("#search-results").innerHTML = '<div class="empty-state">Mencari…</div>';
+  openSheet("sheet-search");
+  const { data, error } = await state.sb.from("toko").select("*")
+    .or(orParts.join(","))
+    .order("nama")
+    .limit(50);
+  if (error) {
+    $("#search-results").innerHTML =
+      `<div class="empty-state">${esc(friendlyError(error, "Pencarian gagal."))}</div>`;
+    return;
+  }
+  if (!data || data.length === 0) {
+    $("#search-results").innerHTML =
+      '<div class="empty-state">Tidak ketemu. Coba kata lain, atau check-in toko ini kalau memang belum ada datanya.</div>';
+    return;
+  }
+  $("#search-results").innerHTML = data.map((t) => {
+    const s = STATUS[t.status] || STATUS.belum;
+    return `<button type="button" class="list-item" data-toko="${esc(t.id)}">
+      <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${s.color};flex:0 0 auto" aria-hidden="true"></span>
+      <span class="grow">
+        <span class="name">${esc(t.nama)}</span><br>
+        <span class="meta">${esc(t.jalan || "jalan belum dicatat")} · ${esc(s.label)} · terakhir ${esc(profileName(t.last_visit_by))}, ${esc(fmtWaktu(t.last_visit_at))}</span>
+      </span>
+    </button>`;
+  }).join("");
+  $$("#search-results [data-toko]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const t = (data || []).find((x) => x.id === btn.dataset.toko);
+      closeSheets();
+      if (t) {
+        state.tokoCache.set(t.id, t);
+        state.map.flyTo([t.lat, t.lng], Math.max(state.map.getZoom(), 17));
+        setTimeout(() => openDetail(t.id), 650);
+      }
+    });
+  });
+}, 450);
+$("#input-search").addEventListener("input", (e) => doSearch(e.target.value));
+
+/* ------------------------- detail toko ------------------------- */
+
+async function openDetail(id) {
+  let t = state.tokoCache.get(id);
+  if (!t) {
+    const { data, error } = await state.sb.from("toko").select("*").eq("id", id).maybeSingle();
+    if (error || !data) { toast("Data toko tidak ketemu. Mungkin sudah dihapus admin.", true); return; }
+    t = data;
+    state.tokoCache.set(id, t);
+  }
+  const s = STATUS[t.status] || STATUS.belum;
+  const wa = t.telepon ? normalizeWA(t.telepon) : "";
+  const gmaps = "https://www.google.com/maps/dir/?api=1&destination=" +
+                encodeURIComponent(t.lat + "," + t.lng);
+  $("#detail-content").innerHTML = `
+    <div class="sheet-head">
+      <h2 id="detail-nama">${esc(t.nama)}</h2>
+      <button type="button" class="close-btn" data-close aria-label="Tutup detail toko">✕</button>
+    </div>
+    ${t.foto_url
+      ? `<img class="detail-photo" src="${esc(t.foto_url)}" alt="Foto ${esc(t.nama)}">`
+      : `<div class="detail-photo-empty">Belum ada foto warung ini.<br>Check-in berikutnya bisa sekalian foto.</div>`}
+    <span class="status-badge" style="background:${s.color}22;color:var(--ink)">
+      <span class="dot" style="background:${s.color}"></span>${esc(s.label)}
+    </span>
+    <dl class="kv">
+      <dt>Jalan</dt><dd>${esc(t.jalan || "—")}</dd>
+      <dt>Telepon</dt><dd>${esc(t.telepon || "—")}</dd>
+      <dt>Terakhir</dt><dd>${esc(profileName(t.last_visit_by))} · ${esc(fmtWaktu(t.last_visit_at))}</dd>
+      <dt>Hasil terakhir</dt><dd>${esc(HASIL_LABEL[t.last_visit_result] || "—")}</dd>
+      <dt>Catatan</dt><dd>${esc(t.last_visit_note || "—")}</dd>
+    </dl>
+    <div class="btn-row">
+      ${wa && validWA(wa)
+        ? `<a class="btn btn-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">💬 WhatsApp toko</a>`
+        : `<button type="button" class="btn btn-ghost" disabled>💬 Tidak ada nomor</button>`}
+      <a class="btn btn-maps" href="${gmaps}" target="_blank" rel="noopener">🧭 Buka di Google Maps</a>
+    </div>
+    <button type="button" id="btn-checkin-existing" class="btn btn-primary mt">📍 Check-in di toko ini</button>
+  `;
+  openSheet("sheet-detail");
+  $$("#sheet-detail [data-close]").forEach((b) => b.addEventListener("click", closeSheets));
+  $("#btn-checkin-existing").addEventListener("click", () => openCheckin(t));
+}
+
+/* ------------------------- check-in ------------------------- */
+
+function setHasil(hasil) {
+  state.hasil = hasil;
+  $$(".result-grid [data-hasil]").forEach((b) =>
+    b.setAttribute("aria-pressed", b.dataset.hasil === hasil ? "true" : "false"));
+}
+$$(".result-grid [data-hasil]").forEach((b) =>
+  b.addEventListener("click", () => setHasil(b.dataset.hasil)));
+
+function resetCheckinForm() {
+  $("#form-checkin").reset();
+  $("#ci-foto-preview").classList.remove("on");
+  $("#ci-foto-preview").removeAttribute("src");
+  $("#dup-warning").classList.add("hidden");
+  $("#dup-warning").innerHTML = "";
+  $("#checkin-error").classList.add("hidden");
+  state.fotoBlob = null;
+  setHasil("dikunjungi");
+  $("#btn-save-checkin").textContent = "Simpan check-in";
+}
+
+function openCheckin(existingToko) {
+  resetCheckinForm();
+  state.checkin = {
+    lat: existingToko ? existingToko.lat : null,
+    lng: existingToko ? existingToko.lng : null,
+    tokoId: existingToko ? existingToko.id : null,
+    dupConfirmed: !!existingToko
+  };
+  if (existingToko) {
+    $("#checkin-title").textContent = "Check-in: " + existingToko.nama;
+    $("#ci-nama").value = existingToko.nama;
+    $("#ci-jalan").value = existingToko.jalan || "";
+    $("#ci-telepon").value = existingToko.telepon || "";
+    $("#checkin-location-note").textContent =
+      "Titik memakai lokasi pin toko ini. Hasil kunjunganmu tercatat atas nama " +
+      state.profile.nama + ".";
+    openSheet("sheet-checkin");
+    return;
+  }
+  $("#checkin-title").textContent = "Check-in kunjungan";
+  $("#checkin-location-note").textContent = "Mengambil titik GPS…";
+  openSheet("sheet-checkin");
+
+  const fallback = (msg) => {
+    const c = state.map.getCenter();
+    state.checkin.lat = c.lat;
+    state.checkin.lng = c.lng;
+    $("#checkin-location-note").textContent = msg;
+  };
+  if (!("geolocation" in navigator)) {
+    fallback("HP/browser ini tidak mendukung GPS. Titik memakai tengah peta — geser peta ke lokasi warung sebelum membuka form lagi.");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      state.checkin.lat = pos.coords.latitude;
+      state.checkin.lng = pos.coords.longitude;
+      $("#checkin-location-note").textContent =
+        "📍 Titik GPS terkunci (akurasi ±" + Math.round(pos.coords.accuracy || 0) +
+        " m). Check-in tercatat atas nama " + state.profile.nama + ".";
+      state.map.flyTo([state.checkin.lat, state.checkin.lng],
+                      Math.max(state.map.getZoom(), 17));
+    },
+    () => fallback("GPS tidak bisa diambil (izin ditolak atau sinyal lemah). Titik memakai tengah peta — tutup form, geser peta ke lokasi warung, lalu check-in lagi. Atau izinkan lokasi di browser."),
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+  );
+}
+$("#btn-checkin").addEventListener("click", () => openCheckin(null));
+
+/* foto: kompres di browser maks 1280px JPEG */
+async function compressPhoto(file) {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  let img, w, h;
+  if (bitmap) { img = bitmap; w = bitmap.width; h = bitmap.height; }
+  else {
+    img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = URL.createObjectURL(file);
+    });
+    w = img.naturalWidth; h = img.naturalHeight;
+  }
+  const scale = Math.min(1, 1280 / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+}
+
+$("#ci-foto").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  state.fotoBlob = null;
+  $("#ci-foto-preview").classList.remove("on");
+  if (!file) return;
+  try {
+    state.fotoBlob = await compressPhoto(file);
+    if (state.fotoBlob) {
+      $("#ci-foto-preview").src = URL.createObjectURL(state.fotoBlob);
+      $("#ci-foto-preview").classList.add("on");
+    }
+  } catch (err) {
+    toast("Foto tidak bisa dibaca. Coba foto lain, atau simpan tanpa foto.", true);
+  }
+});
+
+async function findDuplicates(lat, lng) {
+  const d = 0.0012; // ~130 m kotak pencarian, lalu disaring 50 m
+  const { data, error } = await state.sb.from("toko").select("*")
+    .gte("lat", lat - d).lte("lat", lat + d)
+    .gte("lng", lng - d).lte("lng", lng + d)
+    .limit(50);
+  if (error) throw error;
+  return (data || [])
+    .map((t) => ({ t, dist: haversineM(lat, lng, t.lat, t.lng) }))
+    .filter((x) => x.dist <= 50)
+    .sort((a, b) => a.dist - b.dist);
+}
+
+async function uploadFoto(tokoId) {
+  if (!state.fotoBlob) return null;
+  const path = state.profile.id + "/" + tokoId + "-" + Date.now() + ".jpg";
+  const { error } = await state.sb.storage.from("foto-toko")
+    .upload(path, state.fotoBlob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw error;
+  const { data } = state.sb.storage.from("foto-toko").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+async function handleCheckinSubmit(e) {
+  e.preventDefault();
+  if (state.busy) return;
+  const nama = $("#ci-nama").value.trim();
+  const jalan = $("#ci-jalan").value.trim();
+  const teleponRaw = $("#ci-telepon").value.trim();
+  const catatan = $("#ci-catatan").value.trim();
+  const errEl = $("#checkin-error");
+  errEl.classList.add("hidden");
+
+  if (nama.length < 2) {
+    errEl.textContent = "Isi nama toko/warungnya dulu.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  if (!state.checkin || state.checkin.lat == null) {
+    errEl.textContent = "Titik lokasi belum ada. Tunggu GPS terkunci, atau tutup form dan coba lagi.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  state.busy = true;
+  const btn = $("#btn-save-checkin");
+  btn.disabled = true;
+  btn.textContent = "Menyimpan…";
+  try {
+    // Peringatan dobel untuk toko baru.
+    if (!state.checkin.tokoId && !state.checkin.dupConfirmed) {
+      const dups = await findDuplicates(state.checkin.lat, state.checkin.lng);
+      if (dups.length > 0) {
+        const first = dups[0];
+        $("#dup-warning").innerHTML =
+          "<strong>⚠️ Kemungkinan warung yang sama sudah ada</strong>" +
+          esc(first.t.nama) + " — " + Math.round(first.dist) + " meter dari titikmu. " +
+          "Terakhir dikunjungi " + esc(profileName(first.t.last_visit_by)) +
+          ", " + esc(fmtWaktu(first.t.last_visit_at)) + "." +
+          (dups.length > 1 ? " Ada " + (dups.length - 1) + " pin lain juga dalam 50 meter." : "") +
+          "<br>Kalau ini memang warung berbeda, tekan <strong>Tetap simpan</strong>. " +
+          "Kalau sama, batalkan lalu tap pin-nya dan check-in dari sana.";
+        $("#dup-warning").classList.remove("hidden");
+        state.checkin.dupConfirmed = true;
+        btn.textContent = "Tetap simpan";
+        return;
+      }
+    }
+
+    let tokoId = state.checkin.tokoId;
+    if (!tokoId) {
+      const { data, error } = await state.sb.from("toko").insert({
+        nama,
+        jalan: jalan || null,
+        telepon: teleponRaw ? normalizeWA(teleponRaw) : null,
+        lat: state.checkin.lat,
+        lng: state.checkin.lng,
+        status: HASIL_KE_STATUS[state.hasil],
+        created_by: state.profile.id
+      }).select("*").single();
+      if (error) throw error;
+      tokoId = data.id;
+      upsertMarker(data);
+    } else if (jalan || teleponRaw) {
+      // Lengkapi data toko lama bila form diisi.
+      await state.sb.from("toko").update({
+        jalan: jalan || undefined,
+        telepon: teleponRaw ? normalizeWA(teleponRaw) : undefined,
+        updated_at: new Date().toISOString()
+      }).eq("id", tokoId);
+    }
+
+    let fotoUrl = null;
+    if (state.fotoBlob) {
+      try {
+        fotoUrl = await uploadFoto(tokoId);
+      } catch (err) {
+        toast("Check-in tetap disimpan, tapi foto gagal diupload. Cek sinyal lalu foto lagi kunjungan berikutnya.", true);
+      }
+    }
+
+    const { error: kErr } = await state.sb.from("kunjungan").insert({
+      toko_id: tokoId,
+      user_id: state.profile.id,
+      hasil: state.hasil,
+      catatan: catatan || null,
+      foto_url: fotoUrl,
+      lat: state.checkin.lat,
+      lng: state.checkin.lng
+    });
+    if (kErr) throw kErr;
+
+    closeSheets();
+    toast("Check-in " + nama + " tersimpan atas nama " + state.profile.nama + ".");
+    loadPins();
+  } catch (err) {
+    errEl.textContent = friendlyError(err, "Check-in gagal disimpan. Coba lagi.");
+    errEl.classList.remove("hidden");
+  } finally {
+    state.busy = false;
+    btn.disabled = false;
+    if (btn.textContent === "Menyimpan…") btn.textContent = "Simpan check-in";
+  }
+}
+$("#form-checkin").addEventListener("submit", handleCheckinSubmit);
+
+/* ------------------------- arsir jalan ------------------------- */
+
+function drawArsir(row) {
+  if (!state.map || !state.arsirLayer) return; // realtime bisa datang sebelum peta siap
+  if (!Array.isArray(row.titik) || row.titik.length < 2) return;
+  removeArsirLine(row.id);
+  const line = L.polyline(row.titik, {
+    color: row.warna || "#2563eb",
+    weight: Number(row.ketebalan) || 2,
+    opacity: 0.75,
+    lineCap: "round",
+    lineJoin: "round"
+  });
+  line._arsir = row;
+  line.on("click", async () => {
+    if (state.brushMode && state.eraser) {
+      await eraseArsir(row);
+      return;
+    }
+    if (!state.brushMode) {
+      toast("Arsir " + profileName(row.user_id) + " · " + fmtWaktu(row.created_at));
+    }
+  });
+  state.arsirLines.set(row.id, line);
+  line.addTo(state.arsirLayer);
+}
+
+function removeArsirLine(id) {
+  const line = state.arsirLines.get(id);
+  if (line && state.arsirLayer) state.arsirLayer.removeLayer(line);
+  state.arsirLines.delete(id);
+}
+
+async function loadArsir() {
+  // Goresan dimuat yang terbaru dulu; batas wajar supaya HP tetap ringan.
+  const { data, error } = await state.sb.from("arsir").select("*")
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) { toast(friendlyError(error, "Gagal memuat arsir jalan."), true); return; }
+  (data || []).slice().reverse().forEach(drawArsir);
+}
+
+function setBrushMode(on) {
+  state.brushMode = on;
+  state.eraser = false;
+  $("#btn-eraser").setAttribute("aria-pressed", "false");
+  $("#mode-geser").setAttribute("aria-pressed", String(!on));
+  $("#mode-brush").setAttribute("aria-pressed", String(on));
+  $("#brush-overlay").classList.toggle("on", on);
+  $("#brush-panel").classList.toggle("on", on);
+  $("#brush-badge").classList.toggle("on", on);
+  $("#btn-checkin").classList.toggle("hidden", on);
+  if (state.map) {
+    if (on) state.map.dragging.disable();
+    else state.map.dragging.enable();
+  }
+}
+$("#mode-geser").addEventListener("click", () => setBrushMode(false));
+$("#mode-brush").addEventListener("click", () => {
+  setBrushMode(true);
+  toast("Mode brush: coret jalan yang kamu garap pakai warna " + state.profile.nama + ".");
+});
+
+$$(".preset[data-size]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.brushSize = Number(btn.dataset.size);
+    state.eraser = false;
+    $("#btn-eraser").setAttribute("aria-pressed", "false");
+    $$(".preset[data-size]").forEach((b) =>
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+  });
+});
+
+function setupBrush() {
+  const overlay = $("#brush-overlay");
+  let lastPoint = null;
+
+  const toLatLng = (e) => {
+    const rect = overlay.getBoundingClientRect();
+    const point = L.point(e.clientX - rect.left, e.clientY - rect.top);
+    return state.map.containerPointToLatLng(point);
+  };
+
+  overlay.addEventListener("pointerdown", (e) => {
+    if (!state.brushMode) return;
+    e.preventDefault();
+    overlay.setPointerCapture(e.pointerId);
+    if (state.eraser) {
+      eraseAt(toLatLng(e));
+      return;
+    }
+    const ll = toLatLng(e);
+    state.drawing = {
+      points: [[ll.lat, ll.lng]],
+      line: L.polyline([[ll.lat, ll.lng]], {
+        color: state.profile.warna, weight: state.brushSize,
+        opacity: 0.75, lineCap: "round", lineJoin: "round"
+      }).addTo(state.arsirLayer)
+    };
+    lastPoint = ll;
+  });
+
+  overlay.addEventListener("pointermove", (e) => {
+    if (!state.brushMode || !state.drawing) return;
+    e.preventDefault();
+    const ll = toLatLng(e);
+    if (lastPoint && haversineM(lastPoint.lat, lastPoint.lng, ll.lat, ll.lng) < 4) return;
+    state.drawing.points.push([ll.lat, ll.lng]);
+    state.drawing.line.addLatLng(ll);
+    lastPoint = ll;
+  });
+
+  const finish = async () => {
+    if (!state.drawing) return;
+    const { points, line } = state.drawing;
+    state.drawing = null;
+    lastPoint = null;
+    if (points.length < 2) { state.arsirLayer.removeLayer(line); return; }
+    const row = {
+      user_id: state.profile.id,
+      warna: state.profile.warna,
+      ketebalan: state.brushSize,
+      titik: points.map(([lat, lng]) => [
+        Math.round(lat * 1e6) / 1e6, Math.round(lng * 1e6) / 1e6
+      ])
+    };
+    const { data, error } = await state.sb.from("arsir").insert(row).select("*").single();
+    state.arsirLayer.removeLayer(line);
+    if (error) {
+      toast(friendlyError(error, "Goresan gagal disimpan. Cek sinyal lalu coret lagi."), true);
+      return;
+    }
+    drawArsir(data);
+  };
+  overlay.addEventListener("pointerup", finish);
+  overlay.addEventListener("pointercancel", finish);
+}
+
+async function eraseArsir(row) {
+  if (row.user_id !== state.profile.id && state.profile.role !== "admin") {
+    toast("Itu arsir " + profileName(row.user_id) + ". Kamu hanya bisa menghapus arsirmu sendiri.", true);
+    return;
+  }
+  const { error } = await state.sb.from("arsir").delete().eq("id", row.id);
+  if (error) { toast(friendlyError(error, "Goresan gagal dihapus."), true); return; }
+  removeArsirLine(row.id);
+  toast("Goresan dihapus.");
+}
+
+function eraseAt(latlng) {
+  // Cari goresan terdekat dalam toleransi sentuh besar (~35 m),
+  // karena brush-nya sengaja kecil.
+  let best = null, bestDist = 35;
+  for (const line of state.arsirLines.values()) {
+    const row = line._arsir;
+    if (!row || !Array.isArray(row.titik)) continue;
+    for (const [lat, lng] of row.titik) {
+      const d = haversineM(latlng.lat, latlng.lng, lat, lng);
+      if (d < bestDist) { bestDist = d; best = row; }
+    }
+  }
+  if (best) eraseArsir(best);
+  else toast("Tidak ada goresan di titik itu. Sentuh tepat di garis arsirnya.");
+}
+
+$("#btn-eraser").addEventListener("click", () => {
+  state.eraser = !state.eraser;
+  $("#btn-eraser").setAttribute("aria-pressed", String(state.eraser));
+  toast(state.eraser
+    ? "Penghapus aktif: sentuh goresanmu yang mau dihapus."
+    : "Penghapus mati. Kembali mencoret.");
+});
+
+$("#btn-undo").addEventListener("click", async () => {
+  const mine = Array.from(state.arsirLines.values())
+    .map((l) => l._arsir)
+    .filter((r) => r && r.user_id === state.profile.id)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  if (mine.length === 0) { toast("Belum ada goresanmu yang bisa di-undo."); return; }
+  await eraseArsir(mine[0]);
+});
+
+$("#btn-clear-mine").addEventListener("click", async () => {
+  const count = Array.from(state.arsirLines.values())
+    .filter((l) => l._arsir && l._arsir.user_id === state.profile.id).length;
+  if (count === 0) { toast("Kamu belum punya arsir di peta ini."); return; }
+  if (!window.confirm("Hapus semua arsir kamu (" + count + " goresan)? Arsir teman tidak ikut terhapus.")) return;
+  const { error } = await state.sb.from("arsir").delete().eq("user_id", state.profile.id);
+  if (error) { toast(friendlyError(error, "Arsir gagal dihapus."), true); return; }
+  for (const [id, line] of Array.from(state.arsirLines.entries())) {
+    if (line._arsir && line._arsir.user_id === state.profile.id) removeArsirLine(id);
+  }
+  toast("Semua arsirmu sudah dihapus.");
+});
+
+/* ------------------------- legenda & admin ------------------------- */
+
+function renderLegend() {
+  $("#legend-status").innerHTML = Object.values(STATUS).map((s) =>
+    `<span class="legend-item"><span class="dot" style="background:${s.color}"></span>
+     <span class="lname">${esc(s.label)}</span></span>`).join("");
+  const users = Array.from(state.profiles.values()).filter((p) => p.approved);
+  $("#legend-users").innerHTML = users.length
+    ? users.map((p) =>
+        `<span class="legend-item"><span class="dot" style="background:${esc(p.warna)}"></span>
+         <span class="lname">${esc(p.nama)}${p.role === "admin" ? " (admin)" : ""}</span></span>`).join("")
+    : '<div class="empty-state">Belum ada sales aktif.</div>';
+}
+$("#btn-legend").addEventListener("click", () => { renderLegend(); openSheet("sheet-legend"); });
+
+async function openAdmin() {
+  openSheet("sheet-admin");
+  $("#admin-pending").innerHTML = '<div class="empty-state">Memuat…</div>';
+  $("#admin-active").innerHTML = "";
+  const { data, error } = await state.sb.from("profiles").select("*").order("created_at");
+  if (error) {
+    $("#admin-pending").innerHTML =
+      `<div class="empty-state">${esc(friendlyError(error, "Gagal memuat daftar user."))}</div>`;
+    return;
+  }
+  const pending = (data || []).filter((p) => !p.approved);
+  const active = (data || []).filter((p) => p.approved);
+  $("#admin-pending").innerHTML = pending.length ? pending.map((p) => `
+    <div class="list-item">
+      <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(p.warna)};flex:0 0 auto" aria-hidden="true"></span>
+      <span class="grow">
+        <span class="name">${esc(p.nama)}</span><br>
+        <span class="meta">WA ${esc(p.wa)} · daftar ${esc(fmtWaktu(p.created_at))}</span>
+      </span>
+      <button type="button" class="btn btn-primary" style="width:auto;min-height:48px" data-approve="${esc(p.id)}">Setujui</button>
+      <button type="button" class="btn btn-danger" style="min-height:48px" data-reject="${esc(p.id)}">Tolak</button>
+    </div>`).join("")
+    : '<div class="empty-state">Tidak ada yang menunggu. Semua temanmu sudah masuk.</div>';
+  $("#admin-active").innerHTML = active.length ? active.map((p) => `
+    <div class="list-item">
+      <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(p.warna)};flex:0 0 auto" aria-hidden="true"></span>
+      <span class="grow">
+        <span class="name">${esc(p.nama)}${p.role === "admin" ? " (admin)" : ""}</span><br>
+        <span class="meta">WA ${esc(p.wa)}</span>
+      </span>
+    </div>`).join("")
+    : '<div class="empty-state">Belum ada user aktif.</div>';
+
+  $$("#admin-pending [data-approve]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const { error: e2 } = await state.sb.from("profiles")
+        .update({ approved: true }).eq("id", btn.dataset.approve);
+      if (e2) { toast(friendlyError(e2, "Persetujuan gagal."), true); btn.disabled = false; return; }
+      toast("User disetujui. Dia bisa langsung masuk peta.");
+      await loadProfiles();
+      openAdmin();
+    }));
+  $$("#admin-pending [data-reject]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      if (!window.confirm("Tolak dan hapus pendaftaran ini?")) return;
+      btn.disabled = true;
+      const { error: e2 } = await state.sb.from("profiles")
+        .delete().eq("id", btn.dataset.reject);
+      if (e2) { toast(friendlyError(e2, "Penolakan gagal."), true); btn.disabled = false; return; }
+      toast("Pendaftaran ditolak dan dihapus.");
+      openAdmin();
+    }));
+}
+$("#btn-admin").addEventListener("click", openAdmin);
+
+/* ------------------------- realtime ------------------------- */
+
+function subscribeRealtime() {
+  if (state.realtimeChannel) return;
+  state.realtimeChannel = state.sb
+    .channel("peta-rute-tim")
+    .on("postgres_changes", { event: "*", schema: "public", table: "toko" }, (payload) => {
+      if (payload.eventType === "DELETE") removeMarker(payload.old.id);
+      else if (payload.new) upsertMarker(payload.new);
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "kunjungan" }, (payload) => {
+      const k = payload.new;
+      if (k && state.profile && k.user_id !== state.profile.id) {
+        toast(profileName(k.user_id) + " baru check-in: " + (HASIL_LABEL[k.hasil] || k.hasil));
+      }
+      loadPins();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "arsir" }, (payload) => {
+      if (payload.eventType === "DELETE") removeArsirLine(payload.old.id);
+      else if (payload.new) drawArsir(payload.new);
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, async (payload) => {
+      if (payload.new && state.user && payload.new.id === state.user.id) {
+        const wasApproved = state.profile && state.profile.approved;
+        state.profile = payload.new;
+        if (!wasApproved && payload.new.approved) {
+          toast("Akunmu sudah disetujui admin. Selamat datang di peta!");
+          await enterApp();
+          return;
+        }
+      }
+      if (state.profile && state.profile.approved) loadProfiles();
+    })
+    .subscribe();
+}
+
+/* ------------------------- mulai ------------------------- */
+
+async function boot() {
+  const cfg = window.PETA_CONFIG || {};
+  const configured =
+    typeof cfg.SUPABASE_URL === "string" &&
+    cfg.SUPABASE_URL.startsWith("https://") &&
+    !cfg.SUPABASE_URL.includes("ISI_") &&
+    typeof cfg.SUPABASE_ANON_KEY === "string" &&
+    cfg.SUPABASE_ANON_KEY.length > 20 &&
+    !cfg.SUPABASE_ANON_KEY.includes("ISI_");
+
+  if (!configured) { showScreen("screen-setup"); return; }
+
+  if (!window.L || !window.supabase) {
+    showScreen("screen-setup");
+    $("#setup-title").textContent = "Peta belum bisa dimuat";
+    toast("Pustaka peta/database gagal dimuat. Cek koneksi internet lalu muat ulang.", true);
+    return;
+  }
+
+  state.sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  setAuthMode("login");
+
+  const { data } = await state.sb.auth.getSession();
+  if (data && data.session && data.session.user) {
+    state.user = data.session.user;
+    await afterLogin();
+  } else {
+    showScreen("screen-auth");
+  }
+}
+
+boot().catch((err) => {
+  showScreen("screen-auth");
+  authError(friendlyError(err, "Aplikasi gagal dimulai. Muat ulang halaman ini."));
+});
+</script>
+</body>
+</html>
