@@ -459,8 +459,8 @@
   </div>
 
   <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
-          aria-label="GPS menyala. Posisimu terlihat tim dan admin. Tap untuk menyembunyikan dari tim">
-    <span class="gps-dot" aria-hidden="true"></span><span id="gps-pill-text">Terlihat tim · Sembunyikan</span>
+          aria-label="Lokasi nyala, terlihat tim. Tap untuk mematikan">
+    <span class="gps-dot" aria-hidden="true"></span><span id="gps-pill-text">Lokasi nyala · Matikan</span>
   </button>
   <button type="button" id="btn-lokasi" class="btn-lokasi" aria-pressed="false"
           aria-label="Lokasi saya: nyalakan GPS dan tunjukkan posisi saya di peta" title="Lokasi saya">
@@ -1279,7 +1279,7 @@ async function openDetail(id) {
    Geser peta manual: follow berhenti (titik tetap tampil), tap tombol
    lagi untuk mengikuti lagi.
    Pill di sebelah tombol target mengatur visibilitas ke TIM saja:
-   "Terlihat tim · Sembunyikan" <-> "Disembunyikan · Tampilkan ke tim".
+   "Lokasi nyala · Matikan" <-> "Lokasi mati · Nyalakan".
    Menyembunyikan TIDAK menghentikan GPS/pengiriman ke admin — itu
    disengaja dan ditulis jujur di toast. GPS berhenti hanya saat
    logout, halaman ditutup, izin dicabut, atau GPS HP mati.
@@ -1307,11 +1307,11 @@ function renderGpsButton() {
   pill.classList.toggle("sembunyi", on && !state.bagikanTim);
   pill.setAttribute("aria-pressed", state.bagikanTim ? "true" : "false");
   $("#gps-pill-text").textContent = state.bagikanTim
-    ? "Terlihat tim · Sembunyikan"
-    : "Disembunyikan · Tampilkan ke tim";
+    ? "Lokasi nyala · Matikan"
+    : "Lokasi mati · Nyalakan";
   pill.setAttribute("aria-label", state.bagikanTim
-    ? "GPS menyala. Posisimu terlihat tim dan admin. Tap untuk menyembunyikan dari tim"
-    : "GPS menyala. Posisimu disembunyikan dari tim, admin tetap bisa melihat. Tap untuk menampilkan ke tim");
+    ? "Lokasi nyala, terlihat tim. Tap untuk mematikan"
+    : "Lokasi mati dari tim, admin tetap bisa melihat. Tap untuk menyalakan");
 }
 
 function drawMyPos() {
@@ -1360,10 +1360,10 @@ function onGpsPosition(pos) {
       ? "📍 Posisi kamu ketemu (akurasi ±" +
         Math.round(state.myPos.accuracy) + " m). Peta mengikuti kamu."
       : state.bagikanTim
-        ? "📍 GPS nyala otomatis, posisimu terlihat tim dan admin. " +
+        ? "📍 Lokasi nyala otomatis, posisimu terlihat tim. " +
           "Tap tombol target kalau mau peta mengikuti kamu."
         : "📍 GPS nyala otomatis, posisimu hanya terlihat admin " +
-          "(disembunyikan dari tim). Tap tombol target kalau mau peta mengikuti kamu.");
+          "(lokasi mati dari tim). Tap tombol target kalau mau peta mengikuti kamu.");
   }
 }
 
@@ -1404,7 +1404,7 @@ function startGps(otomatis) {
   if (!otomatis && state.myPos) centerOnMyPos(false);
   else if (!state.myPos) {
     toast(otomatis
-      ? "GPS menyala otomatis… izinkan lokasi kalau browser bertanya. Posisimu terlihat tim dan admin; bisa disembunyikan dari tim lewat tombol di peta."
+      ? "Lokasi nyala otomatis… izinkan lokasi kalau browser bertanya. Posisimu terlihat tim; bisa dimatikan lewat tombol di peta."
       : "Mencari posisi GPS kamu… izinkan lokasi kalau browser bertanya.");
   }
 }
@@ -1455,8 +1455,8 @@ $("#btn-gps-bagikan").addEventListener("click", () => {
   state.shareGagal = false; // coba kirim lagi walau kiriman sebelumnya gagal
   sharePosisiLive(true); // langsung berlaku, realtime ke HP lain
   toast(state.bagikanTim
-    ? "Posisimu sekarang terlihat tim dan admin."
-    : "Posisimu disembunyikan dari tim. Admin tetap bisa melihat selama web terbuka.");
+    ? "Lokasi dinyalakan, posisimu terlihat tim."
+    : "Lokasi dimatikan dari tim. Admin tetap bisa melihat selama web terbuka.");
 });
 
 /* ------------- posisi live tim: kirim punya sendiri ------------- */
@@ -1580,7 +1580,7 @@ function renderAdminLokasi() {
       <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(basi ? "#9ca3af" : (p ? p.warna : "#2563eb"))};flex:0 0 auto" aria-hidden="true"></span>
       <span class="grow">
         <span class="name">${esc(p ? p.nama : "Sales")}${state.profile && r.user_id === state.profile.id ? " (kamu)" : ""}</span><br>
-        <span class="meta">${basi ? "Terakhir terlihat " : "Live · terakhir terlihat "}${esc(fmtTerakhir(r.updated_at))}${r.bagikan === false ? " · disembunyikan dari tim" : ""}</span>
+        <span class="meta">${basi ? "Terakhir terlihat " : "Live · terakhir terlihat "}${esc(fmtTerakhir(r.updated_at))}${r.bagikan === false ? " · lokasi mati" : ""}</span>
       </span>
       <span aria-hidden="true">›</span>
     </button>`;
