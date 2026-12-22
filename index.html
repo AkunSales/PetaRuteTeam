@@ -81,11 +81,21 @@
   }
   .mt{margin-top:16px}
 
-  /* ---------- Aplikasi peta ---------- */
-  #screen-app{position:fixed;inset:0;display:flex;flex-direction:column}
+  /* ---------- Aplikasi peta: peta full-screen, kontrol melayang ---------- */
+  #screen-app{position:fixed;inset:0;height:100dvh;overflow:hidden}
+  #map-wrap{position:absolute;inset:0}
+  #map{position:absolute;inset:0;background:#e8eef2}
+  #brush-overlay{position:absolute;inset:0;z-index:800;touch-action:none;display:none}
+  #brush-overlay.on{display:block}
+
+  .float-card{
+    background:rgba(255,255,255,.96);border:1px solid rgba(219,227,234,.9);
+    box-shadow:0 6px 20px rgba(15,35,55,.18);backdrop-filter:blur(6px);
+  }
   .topbar{
-    background:var(--surface);border-bottom:1px solid var(--line);
-    padding:10px 12px;display:flex;align-items:center;gap:10px;z-index:1200;
+    position:absolute;z-index:1100;top:calc(8px + env(safe-area-inset-top,0px));
+    left:10px;right:10px;border-radius:16px;padding:5px 6px 5px 12px;
+    display:flex;align-items:center;gap:6px;min-height:54px;
   }
   .topbar .title{
     font-weight:900;font-size:15px;white-space:nowrap;min-width:0;flex:0 1 auto;
@@ -93,100 +103,123 @@
   }
   .user-chip{
     margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;flex:0 0 auto;
-    background:#eef2f6;border-radius:999px;padding:7px 10px 7px 7px;font-weight:700;
+    background:#eef2f6;border-radius:999px;padding:6px 10px 6px 6px;font-weight:700;font-size:14px;
   }
   .user-chip .dot{width:18px;height:18px;border-radius:50%;flex:0 0 auto;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
-  .user-chip .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52px}
+  .user-chip .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}
   .icon-btn{
     border:0;background:#eef2f6;color:var(--ink);border-radius:12px;
-    min-width:44px;min-height:48px;padding:8px 7px;font-weight:800;flex:0 0 auto;
+    min-width:44px;min-height:44px;padding:8px 9px;font-weight:800;flex:0 0 auto;font-size:14px;
   }
-  .toolbar{
-    background:var(--surface);border-bottom:1px solid var(--line);
-    padding:10px 12px;display:flex;flex-direction:column;gap:10px;z-index:1100;
+  .searchbar{
+    position:absolute;z-index:1090;left:10px;right:10px;
+    top:calc(70px + env(safe-area-inset-top,0px));
+    display:flex;flex-direction:column;gap:7px;
   }
-  .search-row{display:flex;gap:8px}
-  .search-row input{flex:1;min-width:0}
-  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .searchbar .search-row input{
+    min-height:46px;padding:10px 16px;border-radius:999px;border:1px solid rgba(219,227,234,.9);
+    box-shadow:0 6px 20px rgba(15,35,55,.16);font-size:15px;
+  }
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:1px 1px 3px;scrollbar-width:none}
   .chips::-webkit-scrollbar{display:none}
   .chip{
-    flex:0 0 auto;border:1.5px solid var(--line);background:#fff;color:var(--ink);
-    border-radius:999px;padding:10px 16px;font-weight:700;min-height:44px;
+    flex:0 0 auto;border:1px solid rgba(219,227,234,.9);background:rgba(255,255,255,.96);
+    color:var(--ink);border-radius:999px;padding:8px 15px;font-weight:700;min-height:42px;
+    font-size:14px;box-shadow:0 4px 14px rgba(15,35,55,.14);
   }
   .chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
-  .layer-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+  /* Saklar lapisan + dropdown sales: di dalam sheet Filter */
+  .filter-rows{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
   .switch{
-    display:inline-flex;align-items:center;gap:9px;border:1.5px solid var(--line);
-    background:#fff;border-radius:999px;padding:8px 14px 8px 9px;font-weight:800;min-height:46px;
+    display:flex;align-items:center;gap:11px;border:1.5px solid var(--line);
+    background:#fff;border-radius:14px;padding:10px 14px 10px 11px;font-weight:800;
+    min-height:54px;width:100%;text-align:left;font-size:15px;
   }
   .switch .track{
-    width:42px;height:24px;border-radius:999px;background:#cbd5e1;position:relative;flex:0 0 auto;
+    width:44px;height:26px;border-radius:999px;background:#cbd5e1;position:relative;flex:0 0 auto;
     transition:background .15s;
   }
   .switch .track::after{
-    content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+    content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
     background:#fff;transition:left .15s;box-shadow:0 1px 4px rgba(0,0,0,.25);
   }
   .switch[aria-pressed="true"] .track{background:var(--brand)}
   .switch[aria-pressed="true"] .track::after{left:21px}
-  .sales-select{flex:1;min-width:150px}
-  .sales-select select{min-height:46px;padding:10px 12px;border-radius:999px}
+  .switch .sw-state{margin-left:auto;color:var(--muted);font-size:13px;font-weight:700}
+  .sales-select{display:block}
+  .sales-select select{min-height:52px;padding:12px 14px;border-radius:14px}
 
-  #map-wrap{position:relative;flex:1;min-height:0}
-  #map{position:absolute;inset:0;background:#e8eef2}
-  #brush-overlay{position:absolute;inset:0;z-index:800;touch-action:none;display:none}
-  #brush-overlay.on{display:block}
   .map-badge{
-    position:absolute;left:56px;top:12px;z-index:900;background:rgba(20,32,43,.88);color:#fff;
-    border-radius:999px;padding:9px 14px;font-weight:800;font-size:13px;display:none;
-    align-items:center;gap:8px;max-width:calc(100% - 220px);
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    position:absolute;left:50%;transform:translateX(-50%);
+    top:calc(168px + env(safe-area-inset-top,0px));z-index:900;
+    background:rgba(20,32,43,.88);color:#fff;border-radius:999px;padding:7px 13px;
+    font-weight:800;font-size:13px;display:none;align-items:center;gap:7px;
+    white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;
   }
   .map-badge.on{display:inline-flex}
-  .map-badge .dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:0 0 auto}
+  .map-badge .dot{width:13px;height:13px;border-radius:50%;border:2px solid #fff;flex:0 0 auto}
   .map-status{
-    position:absolute;left:50%;transform:translateX(-50%);bottom:96px;z-index:900;
-    background:rgba(20,32,43,.88);color:#fff;border-radius:999px;padding:9px 16px;
+    position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(88px + var(--safe-b));z-index:900;
+    background:rgba(20,32,43,.88);color:#fff;border-radius:999px;padding:8px 15px;
     font-weight:700;font-size:14px;display:none;white-space:nowrap;max-width:calc(100% - 24px);
     overflow:hidden;text-overflow:ellipsis;
   }
   .map-status.on{display:block}
-  .mode-toggle{
-    position:absolute;right:12px;top:12px;z-index:900;display:flex;flex-direction:column;gap:8px;
+  #screen-app.brush-on .map-status{bottom:calc(150px + var(--safe-b))}
+
+  /* Zoom + atribusi Leaflet: kanan bawah, di atas action bar/toolbar */
+  .leaflet-bottom .leaflet-control{margin-bottom:calc(86px + var(--safe-b))}
+  .leaflet-bottom.leaflet-right .leaflet-control{margin-right:10px}
+  #screen-app.brush-on .leaflet-bottom .leaflet-control{margin-bottom:calc(148px + var(--safe-b))}
+  .leaflet-control-zoom a{width:42px !important;height:42px !important;line-height:42px !important;font-size:20px}
+  .leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.75) !important}
+
+  /* Action bar bawah: aksi utama di jalan */
+  .action-bar{
+    position:absolute;z-index:1000;left:10px;right:10px;
+    bottom:calc(10px + var(--safe-b));border-radius:18px;padding:7px;
+    display:flex;gap:7px;
   }
-  .mode-toggle button{
-    border:0;border-radius:14px;min-height:52px;padding:12px 16px;font-weight:900;
-    background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:2px solid transparent;
+  .action-bar button{
+    border:0;border-radius:13px;min-height:56px;font-weight:900;font-size:15px;
+    display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;
+    background:#eef2f6;color:var(--ink);white-space:nowrap;
   }
-  .mode-toggle button[aria-pressed="true"]{background:var(--brand);color:#fff}
-  .fab-checkin{
-    position:absolute;left:50%;transform:translateX(-50%);
-    bottom:calc(18px + var(--safe-b));z-index:950;
-    background:var(--brand);color:#fff;border:0;border-radius:999px;
-    padding:16px 28px;font-size:18px;font-weight:900;min-height:60px;
-    box-shadow:0 12px 28px rgba(11,90,84,.4);white-space:nowrap;
+  .action-bar .fab-checkin{
+    flex:1.5;background:var(--brand);color:#fff;font-size:16px;
+    box-shadow:0 8px 20px rgba(11,90,84,.35);
   }
-  .fab-checkin:active{background:var(--brand-dark)}
+  .action-bar .fab-checkin:active{background:var(--brand-dark)}
+  .action-bar #mode-brush{flex:1}
+  .action-bar #mode-brush[aria-pressed="true"]{background:var(--brand);color:#fff}
+  .action-bar #btn-filter{flex:.85}
+
+  /* Toolbar brush ringkas: dua baris ramping di bawah */
   .brush-panel{
-    position:absolute;left:12px;right:12px;bottom:calc(92px + var(--safe-b));z-index:960;
-    background:var(--surface);border:1px solid var(--line);border-radius:18px;
-    box-shadow:var(--shadow);padding:14px;display:none;
+    position:absolute;left:10px;right:10px;bottom:calc(10px + var(--safe-b));z-index:1010;
+    border-radius:18px;padding:8px;display:none;
   }
   .brush-panel.on{display:block}
-  .brush-panel .bp-title{font-weight:900;margin:0 0 10px;display:flex;align-items:center;gap:8px}
-  .brush-panel .bp-title .dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
-  .preset-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+  .brush-panel .bp-title{display:none}
+  .preset-row{display:grid;grid-template-columns:repeat(4,1fr) 1.15fr;gap:6px;margin-bottom:6px}
   .preset{
-    border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 4px;
-    font-weight:800;font-size:13px;min-height:56px;display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:7px;color:var(--ink);
+    border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:6px 2px;
+    font-weight:800;font-size:11.5px;min-height:48px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:6px;color:var(--ink);line-height:1.1;
   }
   .preset[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft)}
-  .preset .line{width:70%;border-radius:999px;background:currentColor}
-  .brush-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .preset .line{width:72%;border-radius:999px;background:currentColor}
+  .btn-selesai{
+    border:0;border-radius:11px;background:var(--brand);color:#fff;
+    font-weight:900;font-size:15px;min-height:48px;padding:8px 6px;
+  }
+  .btn-selesai:active{background:var(--brand-dark)}
+  .brush-actions{display:grid;grid-template-columns:1fr 1.2fr 1.5fr;gap:6px}
   .brush-actions button{
-    border:0;background:#eef2f6;border-radius:12px;min-height:50px;
-    font-weight:800;padding:10px 6px;color:var(--ink);
+    border:0;background:#eef2f6;border-radius:11px;min-height:46px;
+    font-weight:800;padding:8px 4px;color:var(--ink);font-size:14px;white-space:nowrap;
   }
   .brush-actions button[aria-pressed="true"]{background:var(--warn-soft);color:var(--warn)}
   .brush-actions button.danger{background:var(--danger-soft);color:var(--danger)}
@@ -211,7 +244,7 @@
   .sheet-backdrop.on{display:block}
   .sheet{
     position:fixed;left:0;right:0;bottom:0;z-index:1400;background:var(--surface);
-    border-radius:22px 22px 0 0;box-shadow:var(--shadow);max-height:92dvh;overflow-y:auto;
+    border-radius:22px 22px 0 0;box-shadow:var(--shadow);max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;
     padding:10px 18px calc(20px + var(--safe-b));display:none;
   }
   .sheet.on{display:block}
@@ -271,8 +304,8 @@
     text-align:center;color:var(--muted);padding:28px 12px;line-height:1.6;font-weight:600;
   }
   .toast{
-    position:fixed;left:50%;transform:translateX(-50%) translateY(-12px);
-    top:calc(10px + env(safe-area-inset-top,0px));z-index:2000;background:var(--ink);color:#fff;
+    position:fixed;left:50%;transform:translateX(-50%) translateY(12px);
+    bottom:calc(92px + var(--safe-b));z-index:2000;background:var(--ink);color:#fff;
     border-radius:14px;padding:14px 18px;font-weight:700;line-height:1.45;
     max-width:calc(100% - 32px);width:max-content;opacity:0;pointer-events:none;
     transition:opacity .2s,transform .2s;box-shadow:var(--shadow);text-align:center;
@@ -281,7 +314,8 @@
   .toast.error{background:var(--danger)}
   @media (min-width:720px){
     .sheet{left:50%;right:auto;transform:translateX(-50%);width:560px;border-radius:22px;bottom:18px}
-    .brush-panel{left:50%;right:auto;transform:translateX(-50%);width:560px}
+    .topbar,.searchbar{right:auto;width:560px;left:16px}
+    .action-bar,.brush-panel{left:50%;right:auto;transform:translateX(-50%);width:560px}
   }
   @media (prefers-reduced-motion:reduce){
     .toast,.switch .track,.switch .track::after{transition:none}
@@ -358,7 +392,14 @@
 
 <!-- ================= APLIKASI PETA ================= -->
 <main id="screen-app" class="hidden" aria-label="Peta kunjungan warung">
-  <header class="topbar">
+  <div id="map-wrap">
+    <div id="map" aria-label="Peta area kunjungan"></div>
+    <div id="brush-overlay" aria-hidden="true"></div>
+    <span id="brush-badge" class="map-badge"><span class="dot" id="brush-badge-dot"></span>Mode brush aktif — coret jalannya</span>
+    <span id="map-status" class="map-status" role="status"></span>
+  </div>
+
+  <header class="topbar float-card">
     <span class="title">🗺️ Peta Rute</span>
     <span class="user-chip" title="User yang sedang login">
       <span class="dot" id="my-dot" aria-hidden="true"></span>
@@ -368,9 +409,9 @@
     <button type="button" id="btn-logout" class="icon-btn">Keluar</button>
   </header>
 
-  <div class="toolbar">
+  <div class="searchbar">
     <div class="search-row">
-      <input id="input-search" type="search" placeholder="Cari nama toko, jalan, atau nomor telepon…"
+      <input id="input-search" type="search" placeholder="Cari toko, jalan, atau nomor telepon…"
              aria-label="Cari toko berdasarkan nama, jalan, atau nomor telepon">
     </div>
     <div class="chips" role="group" aria-label="Filter kunjungan">
@@ -379,59 +420,65 @@
       <button type="button" class="chip" data-filter="minggu-ini" aria-pressed="false">Minggu ini</button>
       <button type="button" class="chip" data-filter="refuse" aria-pressed="false">Refuse</button>
     </div>
-    <div class="layer-row">
-      <button type="button" id="toggle-pin" class="switch" aria-pressed="true">
-        <span class="track" aria-hidden="true"></span>Pin toko
-      </button>
-      <button type="button" id="toggle-arsir" class="switch" aria-pressed="true">
-        <span class="track" aria-hidden="true"></span>Arsir jalan
-      </button>
-      <span class="sales-select">
-        <select id="select-sales" aria-label="Filter per sales">
-          <option value="">Semua sales</option>
-        </select>
-      </span>
-      <button type="button" id="btn-legend" class="chip" aria-label="Buka legenda warna">🎨 Legenda</button>
-    </div>
   </div>
 
-  <div id="map-wrap">
-    <div id="map" aria-label="Peta area kunjungan"></div>
-    <div id="brush-overlay" aria-hidden="true"></div>
-    <span id="brush-badge" class="map-badge"><span class="dot" id="brush-badge-dot"></span>Mode brush aktif</span>
-    <span id="map-status" class="map-status" role="status"></span>
+  <nav id="action-bar" class="action-bar float-card" aria-label="Aksi utama">
+    <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in</button>
+    <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush</button>
+    <button type="button" id="btn-filter" aria-haspopup="dialog">🎛️ Filter</button>
+  </nav>
 
-    <div class="mode-toggle" role="group" aria-label="Mode peta">
-      <button type="button" id="mode-geser" aria-pressed="true">✋ Geser peta</button>
-      <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush arsir</button>
+  <div id="brush-panel" class="brush-panel float-card" aria-label="Toolbar brush arsir">
+    <p class="bp-title"><span class="dot" id="brush-panel-dot"></span>Arsir jalanmu</p>
+    <div class="preset-row" role="group" aria-label="Ketebalan brush dan selesai">
+      <button type="button" class="preset" data-size="2" aria-pressed="true">
+        <span class="line" style="height:2px"></span>Sangat tipis
+      </button>
+      <button type="button" class="preset" data-size="3" aria-pressed="false">
+        <span class="line" style="height:3px"></span>Tipis
+      </button>
+      <button type="button" class="preset" data-size="4.5" aria-pressed="false">
+        <span class="line" style="height:4.5px"></span>Sedang
+      </button>
+      <button type="button" class="preset" data-size="7" aria-pressed="false">
+        <span class="line" style="height:7px"></span>Tebal
+      </button>
+      <button type="button" id="mode-geser" class="btn-selesai" aria-pressed="true">✓ Selesai</button>
     </div>
-
-    <div id="brush-panel" class="brush-panel" aria-label="Panel brush arsir">
-      <p class="bp-title"><span class="dot" id="brush-panel-dot"></span>Arsir jalanmu</p>
-      <div class="preset-row" role="group" aria-label="Ketebalan brush">
-        <button type="button" class="preset" data-size="2" aria-pressed="true">
-          <span class="line" style="height:2px"></span>Sangat tipis
-        </button>
-        <button type="button" class="preset" data-size="3" aria-pressed="false">
-          <span class="line" style="height:3px"></span>Tipis
-        </button>
-        <button type="button" class="preset" data-size="4.5" aria-pressed="false">
-          <span class="line" style="height:4.5px"></span>Sedang
-        </button>
-        <button type="button" class="preset" data-size="7" aria-pressed="false">
-          <span class="line" style="height:7px"></span>Tebal
-        </button>
-      </div>
-      <div class="brush-actions">
-        <button type="button" id="btn-undo">↩️ Undo</button>
-        <button type="button" id="btn-eraser" aria-pressed="false">🧽 Penghapus</button>
-        <button type="button" id="btn-clear-mine" class="danger">Hapus arsir saya</button>
-      </div>
+    <div class="brush-actions">
+      <button type="button" id="btn-undo">↩️ Undo</button>
+      <button type="button" id="btn-eraser" aria-pressed="false">🧽 Penghapus</button>
+      <button type="button" id="btn-clear-mine" class="danger">Hapus arsir saya</button>
     </div>
-
-    <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in di sini</button>
   </div>
 </main>
+
+<!-- ================= FILTER & LAPISAN ================= -->
+<section id="sheet-filter" class="sheet" role="dialog" aria-modal="true" aria-labelledby="filter-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="filter-title">Filter &amp; lapisan peta</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup filter">✕</button>
+  </div>
+  <div class="filter-rows">
+    <button type="button" id="toggle-pin" class="switch" aria-pressed="true">
+      <span class="track" aria-hidden="true"></span>Pin toko
+      <span class="sw-state">Tampil</span>
+    </button>
+    <button type="button" id="toggle-arsir" class="switch" aria-pressed="true">
+      <span class="track" aria-hidden="true"></span>Arsir jalan
+      <span class="sw-state">Tampil</span>
+    </button>
+    <label for="select-sales" style="margin:4px 0 0">Tampilkan kunjungan sales</label>
+    <span class="sales-select">
+      <select id="select-sales" aria-label="Filter per sales">
+        <option value="">Semua sales</option>
+      </select>
+    </span>
+  </div>
+  <button type="button" id="btn-legend" class="btn btn-ghost" style="width:100%" aria-label="Buka legenda warna">🎨 Legenda warna</button>
+  <button type="button" class="btn btn-primary mt" data-close>Lihat peta</button>
+</section>
 
 <div id="sheet-backdrop" class="sheet-backdrop"></div>
 
@@ -886,7 +933,9 @@ function profileName(id) {
 /* ------------------------- peta & pin ------------------------- */
 
 function initMap() {
-  state.map = L.map("map", { zoomControl: true })
+  state.map = L.map("map", { zoomControl: false })
+  L.control.zoom({ position: "bottomright" }).addTo(state.map);
+  state.map
     .setView([-6.2993, 106.8995], 14); // Cipayung, Jakarta Timur
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -1016,6 +1065,7 @@ $("#select-sales").addEventListener("change", (e) => {
 $("#toggle-pin").addEventListener("click", () => {
   state.showPin = !state.showPin;
   $("#toggle-pin").setAttribute("aria-pressed", String(state.showPin));
+  $("#toggle-pin .sw-state").textContent = state.showPin ? "Tampil" : "Sembunyi";
   if (state.showPin) state.cluster.addTo(state.map);
   else state.map.removeLayer(state.cluster);
   if (!state.showPin) toast("Pin toko disembunyikan. Datanya tetap ada, tinggal nyalakan lagi saklarnya.");
@@ -1023,6 +1073,7 @@ $("#toggle-pin").addEventListener("click", () => {
 $("#toggle-arsir").addEventListener("click", () => {
   state.showArsir = !state.showArsir;
   $("#toggle-arsir").setAttribute("aria-pressed", String(state.showArsir));
+  $("#toggle-arsir .sw-state").textContent = state.showArsir ? "Tampil" : "Sembunyi";
   if (state.showArsir) state.arsirLayer.addTo(state.map);
   else state.map.removeLayer(state.arsirLayer);
 });
@@ -1405,6 +1456,9 @@ function setBrushMode(on) {
   $("#brush-panel").classList.toggle("on", on);
   $("#brush-badge").classList.toggle("on", on);
   $("#btn-checkin").classList.toggle("hidden", on);
+  $("#action-bar").classList.toggle("hidden", on);
+  $("#screen-app").classList.toggle("brush-on", on);
+  if (state.map) setTimeout(() => state.map.invalidateSize(), 60);
   if (state.map) {
     if (on) state.map.dragging.disable();
     else state.map.dragging.enable();
@@ -1561,6 +1615,7 @@ function renderLegend() {
          <span class="lname">${esc(p.nama)}${p.role === "admin" ? " (admin)" : ""}</span></span>`).join("")
     : '<div class="empty-state">Belum ada sales aktif.</div>';
 }
+$("#btn-filter").addEventListener("click", () => openSheet("sheet-filter"));
 $("#btn-legend").addEventListener("click", () => { renderLegend(); openSheet("sheet-legend"); });
 
 async function openAdmin() {
