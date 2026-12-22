@@ -176,6 +176,31 @@
   .leaflet-control-zoom a{width:42px !important;height:42px !important;line-height:42px !important;font-size:20px}
   .leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.75) !important}
 
+  /* Tombol Lokasi saya: melayang kanan, di atas kontrol zoom */
+  .btn-lokasi{
+    position:absolute;z-index:1000;right:10px;
+    bottom:calc(292px + var(--safe-b));
+    width:48px;height:48px;border-radius:50%;border:1px solid rgba(219,227,234,.9);
+    background:rgba(255,255,255,.97);color:#5b6b7a;display:grid;place-items:center;
+    box-shadow:0 6px 20px rgba(15,35,55,.22);padding:0;
+  }
+  #screen-app.brush-on .btn-lokasi{bottom:calc(354px + var(--safe-b))}
+  .btn-lokasi svg{width:26px;height:26px}
+  .btn-lokasi.on{color:#2563eb}
+  .btn-lokasi.follow{background:#2563eb;color:#fff;border-color:#2563eb}
+  .btn-lokasi.mencari{color:#2563eb;animation:gps-pulse 1.1s ease-in-out infinite}
+  @keyframes gps-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .btn-gps-mati{
+    position:absolute;z-index:1000;right:66px;
+    bottom:calc(294px + var(--safe-b));
+    min-height:44px;border:0;border-radius:999px;padding:8px 14px;
+    background:rgba(20,32,43,.9);color:#fff;font-weight:800;font-size:13px;
+    box-shadow:0 6px 20px rgba(15,35,55,.22);display:none;align-items:center;gap:6px;
+  }
+  #screen-app.brush-on .btn-gps-mati{bottom:calc(356px + var(--safe-b))}
+  .btn-gps-mati.on{display:inline-flex}
+  .btn-gps-mati .gps-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;flex:0 0 auto}
+
   /* Action bar bawah: aksi utama di jalan */
   .action-bar{
     position:absolute;z-index:1000;left:10px;right:10px;
@@ -422,6 +447,18 @@
     </div>
   </div>
 
+  <button type="button" id="btn-gps-mati" class="btn-gps-mati" aria-label="Matikan GPS lokasi saya">
+    <span class="gps-dot" aria-hidden="true"></span>GPS nyala · Matikan
+  </button>
+  <button type="button" id="btn-lokasi" class="btn-lokasi" aria-pressed="false"
+          aria-label="Lokasi saya: nyalakan GPS dan tunjukkan posisi saya di peta" title="Lokasi saya">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="7"></circle>
+      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"></circle>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"></path>
+    </svg>
+  </button>
+
   <nav id="action-bar" class="action-bar float-card" aria-label="Aksi utama">
     <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in</button>
     <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush</button>
@@ -632,6 +669,11 @@ const state = {
   hasil: "dikunjungi",
   fotoBlob: null,
   realtimeChannel: null,
+  gpsWatchId: null,    // id watchPosition, null = GPS mati
+  gpsFollow: false,    // peta mengikuti posisi saya
+  gpsMencari: false,   // GPS nyala, posisi pertama belum terkunci
+  myPos: null,         // {lat, lng, accuracy, at} posisi saya terakhir
+  myLayer: null,       // layer titik biru + lingkaran akurasi
   authMode: "login",
   busy: false
 };
@@ -874,6 +916,7 @@ $("#btn-recheck").addEventListener("click", async () => {
 });
 
 async function doLogout() {
+  stopGps(true); // hemat baterai: GPS berhenti saat keluar
   try { await state.sb.auth.signOut(); } catch (e) { /* tetap keluar lokal */ }
   if (state.realtimeChannel) {
     state.sb.removeChannel(state.realtimeChannel);
@@ -950,7 +993,15 @@ function initMap() {
   state.arsirLayer = L.layerGroup();
   if (state.showPin) state.cluster.addTo(state.map);
   if (state.showArsir) state.arsirLayer.addTo(state.map);
+  state.myLayer = L.layerGroup().addTo(state.map); // titik "Lokasi saya", selalu di atas
 
+  // Geser peta manual = berhenti mengikuti posisi (titik tetap tampil).
+  state.map.on("dragstart", () => {
+    if (state.gpsWatchId !== null && state.gpsFollow) {
+      state.gpsFollow = false;
+      renderGpsButton();
+    }
+  });
   state.map.on("moveend zoomend", debounce(() => loadPins(), 450));
   setupBrush();
 }
@@ -1169,6 +1220,128 @@ async function openDetail(id) {
   $("#btn-checkin-existing").addEventListener("click", () => openCheckin(t));
 }
 
+/* ------------------------- lokasi saya (GPS) ------------------------- */
+/* Tap tombol target: nyalakan GPS, titik biru tampil, peta mengikuti.
+   Geser peta manual: follow berhenti (titik tetap tampil), tap tombol
+   lagi untuk mengikuti lagi. Matikan lewat tombol kecil "GPS nyala ·
+   Matikan" yang muncul di sebelah tombol target. */
+
+function renderGpsButton() {
+  const btn = $("#btn-lokasi");
+  const on = state.gpsWatchId !== null;
+  btn.classList.toggle("on", on && !state.gpsFollow);
+  btn.classList.toggle("follow", on && state.gpsFollow && !state.gpsMencari);
+  btn.classList.toggle("mencari", on && state.gpsMencari);
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.setAttribute("aria-label", !on
+    ? "Lokasi saya: nyalakan GPS dan tunjukkan posisi saya di peta"
+    : state.gpsMencari
+      ? "Lokasi saya: GPS sedang mencari posisi"
+      : state.gpsFollow
+        ? "Lokasi saya: GPS nyala, peta mengikuti posisi saya. Tap untuk pusatkan lagi"
+        : "Lokasi saya: GPS nyala. Tap untuk ikuti posisi saya lagi");
+  $("#btn-gps-mati").classList.toggle("on", on);
+}
+
+function drawMyPos() {
+  if (!state.map || !state.myLayer || !state.myPos) return;
+  const { lat, lng, accuracy } = state.myPos;
+  state.myLayer.clearLayers();
+  if (accuracy && accuracy > 0) {
+    L.circle([lat, lng], {
+      radius: accuracy, color: "#2563eb", weight: 1.5,
+      fillColor: "#2563eb", fillOpacity: 0.18, interactive: false
+    }).addTo(state.myLayer);
+  }
+  L.circleMarker([lat, lng], {
+    radius: 8, color: "#ffffff", weight: 3,
+    fillColor: "#2563eb", fillOpacity: 1, interactive: false
+  }).addTo(state.myLayer);
+}
+
+function centerOnMyPos(firstFix) {
+  if (!state.map || !state.myPos) return;
+  const zoom = firstFix
+    ? Math.min(17, Math.max(state.map.getZoom(), 16))
+    : state.map.getZoom();
+  state.map.setView([state.myPos.lat, state.myPos.lng], zoom, { animate: true });
+}
+
+function onGpsPosition(pos) {
+  const firstFix = !state.myPos;
+  const prev = state.myPos;
+  state.myPos = {
+    lat: pos.coords.latitude,
+    lng: pos.coords.longitude,
+    accuracy: pos.coords.accuracy || 0,
+    at: Date.now()
+  };
+  state.gpsMencari = false;
+  drawMyPos();
+  renderGpsButton();
+  if (state.gpsFollow &&
+      (firstFix || haversineM(prev.lat, prev.lng, state.myPos.lat, state.myPos.lng) > 5)) {
+    centerOnMyPos(firstFix);
+  }
+  if (firstFix) {
+    toast("📍 Posisi kamu ketemu (akurasi ±" +
+          Math.round(state.myPos.accuracy) + " m). Peta mengikuti kamu.");
+  }
+}
+
+function onGpsError(err) {
+  if (err && err.code === 1) {
+    // Izin ditolak: tidak akan berhasil sendiri, matikan dan jelaskan caranya.
+    stopGps(true);
+    toast("Izin lokasi ditolak. Tap ikon gembok/setelan di kolom alamat browser → " +
+          "Izin situs → Lokasi → Izinkan, lalu tap tombol Lokasi saya lagi.", true);
+  } else if (err && err.code === 2) {
+    toast("GPS tidak tersedia. Nyalakan Lokasi/GPS di HP dan pindah ke tempat " +
+          "terbuka — aplikasi tetap mencoba.", true);
+  } else {
+    toast("GPS lama mengunci posisi, sinyalnya lemah. Pindah ke tempat terbuka — " +
+          "aplikasi tetap mencoba.", true);
+  }
+}
+
+function startGps() {
+  if (!("geolocation" in navigator)) {
+    toast("HP/browser ini tidak mendukung GPS, jadi posisi kamu tidak bisa ditampilkan.", true);
+    return;
+  }
+  state.gpsFollow = true;
+  state.gpsMencari = !state.myPos;
+  state.gpsWatchId = navigator.geolocation.watchPosition(onGpsPosition, onGpsError, {
+    enableHighAccuracy: true, timeout: 20000, maximumAge: 5000
+  });
+  renderGpsButton();
+  if (state.myPos) centerOnMyPos(false);
+  else toast("Mencari posisi GPS kamu… izinkan lokasi kalau browser bertanya.");
+}
+
+function stopGps(silent) {
+  if (state.gpsWatchId !== null && "geolocation" in navigator) {
+    navigator.geolocation.clearWatch(state.gpsWatchId);
+  }
+  state.gpsWatchId = null;
+  state.gpsFollow = false;
+  state.gpsMencari = false;
+  state.myPos = null;
+  if (state.myLayer) state.myLayer.clearLayers();
+  renderGpsButton();
+  if (!silent) toast("GPS dimatikan.");
+}
+
+$("#btn-lokasi").addEventListener("click", () => {
+  if (state.gpsWatchId === null) { startGps(); return; }
+  // Sudah nyala: ikuti + pusatkan lagi ke posisi saya.
+  state.gpsFollow = true;
+  renderGpsButton();
+  if (state.myPos) centerOnMyPos(false);
+  else toast("GPS masih mencari posisi kamu…");
+});
+$("#btn-gps-mati").addEventListener("click", () => stopGps(false));
+
 /* ------------------------- check-in ------------------------- */
 
 function setHasil(hasil) {
@@ -1211,6 +1384,17 @@ function openCheckin(existingToko) {
     return;
   }
   $("#checkin-title").textContent = "Check-in kunjungan";
+  // GPS "Lokasi saya" sudah terkunci & masih segar: pakai titik itu, lebih cepat.
+  if (state.myPos && Date.now() - state.myPos.at < 120000) {
+    state.checkin.lat = state.myPos.lat;
+    state.checkin.lng = state.myPos.lng;
+    $("#checkin-location-note").textContent =
+      "📍 Titik GPS terkunci dari Lokasi saya (akurasi ±" +
+      Math.round(state.myPos.accuracy) + " m). Check-in tercatat atas nama " +
+      state.profile.nama + ".";
+    openSheet("sheet-checkin");
+    return;
+  }
   $("#checkin-location-note").textContent = "Mengambil titik GPS…";
   openSheet("sheet-checkin");
 
