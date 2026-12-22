@@ -16,6 +16,6 @@
 // =====================================================================
 
 window.PETA_CONFIG = {
-  SUPABASE_URL: "ISI_PROJECT_URL_SUPABASE_DI_SINI",
-  SUPABASE_ANON_KEY: "ISI_ANON_PUBLIC_KEY_DI_SINI"
+  SUPABASE_URL: "https://psfwcphdewysmpjdhhoo.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_yeH0E8n6JZQKf-CisfnIHg_yDfUGpZX"
 };
