@@ -1279,7 +1279,7 @@ async function openDetail(id) {
    Geser peta manual: follow berhenti (titik tetap tampil), tap tombol
    lagi untuk mengikuti lagi.
    Pill di sebelah tombol target mengatur visibilitas ke TIM saja:
-   "Terlihat tim · Sembunyikan" <-> "Hanya admin · Tampilkan ke tim".
+   "Terlihat tim · Sembunyikan" <-> "Disembunyikan · Tampilkan ke tim".
    Menyembunyikan TIDAK menghentikan GPS/pengiriman ke admin — itu
    disengaja dan ditulis jujur di toast. GPS berhenti hanya saat
    logout, halaman ditutup, izin dicabut, atau GPS HP mati.
@@ -1308,7 +1308,7 @@ function renderGpsButton() {
   pill.setAttribute("aria-pressed", state.bagikanTim ? "true" : "false");
   $("#gps-pill-text").textContent = state.bagikanTim
     ? "Terlihat tim · Sembunyikan"
-    : "Hanya admin · Tampilkan ke tim";
+    : "Disembunyikan · Tampilkan ke tim";
   pill.setAttribute("aria-label", state.bagikanTim
     ? "GPS menyala. Posisimu terlihat tim dan admin. Tap untuk menyembunyikan dari tim"
     : "GPS menyala. Posisimu disembunyikan dari tim, admin tetap bisa melihat. Tap untuk menampilkan ke tim");
@@ -1557,7 +1557,7 @@ function renderLiveMarkers() {
     });
     marker.bindPopup(
       '<div class="live-popup"><span class="lname">' + esc(nama) + "</span>" +
-      (row.bagikan === false ? " (hanya admin)" : "") + "<br>" +
+      "<br>" +
       (basi ? "Posisi terakhir " : "Posisi live, terakhir terlihat ") +
       esc(fmtTerakhir(row.updated_at)) +
       (row.akurasi ? "<br>Akurasi ±" + Math.round(row.akurasi) + " m" : "") +
@@ -1579,7 +1579,7 @@ function renderAdminLokasi() {
             style="min-height:56px;${basi ? "opacity:.65" : ""}">
       <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(basi ? "#9ca3af" : (p ? p.warna : "#2563eb"))};flex:0 0 auto" aria-hidden="true"></span>
       <span class="grow">
-        <span class="name">${esc(p ? p.nama : "Sales")}${state.profile && r.user_id === state.profile.id ? " (kamu)" : ""}${r.bagikan === false ? " · hanya admin" : ""}</span><br>
+        <span class="name">${esc(p ? p.nama : "Sales")}${state.profile && r.user_id === state.profile.id ? " (kamu)" : ""}</span><br>
         <span class="meta">${basi ? "Terakhir terlihat " : "Live · terakhir terlihat "}${esc(fmtTerakhir(r.updated_at))}${r.bagikan === false ? " · disembunyikan dari tim" : ""}</span>
       </span>
       <span aria-hidden="true">›</span>
@@ -2049,7 +2049,7 @@ function renderLegend() {
   $("#legend-users").innerHTML = users.length
     ? users.map((p) =>
         `<span class="legend-item"><span class="dot" style="background:${esc(p.warna)}"></span>
-         <span class="lname">${esc(p.nama)}${p.role === "admin" ? " (admin)" : ""}</span></span>`).join("")
+         <span class="lname">${esc(p.nama)}</span></span>`).join("")
     : '<div class="empty-state">Belum ada sales aktif.</div>';
 }
 $("#btn-filter").addEventListener("click", () => openSheet("sheet-filter"));
@@ -2084,7 +2084,7 @@ async function openAdmin() {
     <div class="list-item">
       <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(p.warna)};flex:0 0 auto" aria-hidden="true"></span>
       <span class="grow">
-        <span class="name">${esc(p.nama)}${p.role === "admin" ? " (admin)" : ""}</span><br>
+        <span class="name">${esc(p.nama)}</span><br>
         <span class="meta">WA ${esc(p.wa)}</span>
       </span>
     </div>`).join("")
