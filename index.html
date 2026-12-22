@@ -190,16 +190,17 @@
   .btn-lokasi.follow{background:#2563eb;color:#fff;border-color:#2563eb}
   .btn-lokasi.mencari{color:#2563eb;animation:gps-pulse 1.1s ease-in-out infinite}
   @keyframes gps-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
-  .btn-gps-mati{
+  .btn-gps-pill{
     position:absolute;z-index:1000;right:66px;
     bottom:calc(294px + var(--safe-b));
     min-height:44px;border:0;border-radius:999px;padding:8px 14px;
     background:rgba(20,32,43,.9);color:#fff;font-weight:800;font-size:13px;
     box-shadow:0 6px 20px rgba(15,35,55,.22);display:none;align-items:center;gap:6px;
   }
-  #screen-app.brush-on .btn-gps-mati{bottom:calc(356px + var(--safe-b))}
-  .btn-gps-mati.on{display:inline-flex}
-  .btn-gps-mati .gps-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;flex:0 0 auto}
+  #screen-app.brush-on .btn-gps-pill{bottom:calc(356px + var(--safe-b))}
+  .btn-gps-pill.on{display:inline-flex}
+  .btn-gps-pill.sembunyi .gps-dot{background:#fbbf24}
+  .btn-gps-pill .gps-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;flex:0 0 auto}
 
   /* Action bar bawah: aksi utama di jalan */
   .action-bar{
@@ -257,7 +258,8 @@
     display:grid;place-items:center;margin:0 auto;
   }
   .pin span{transform:rotate(45deg);color:#fff;font-size:14px;font-weight:900;line-height:1}
-  /* Marker posisi live tim (hanya terlihat admin) */
+  /* Marker posisi live tim (terlihat semua user approved yang berbagi;
+     yang menyembunyikan dari tim hanya terlihat admin) */
   .leaflet-tooltip.live-label{
     background:rgba(20,32,43,.88);color:#fff;border:0;border-radius:999px;
     font-weight:800;font-size:12.5px;padding:3px 10px;box-shadow:0 3px 10px rgba(15,35,55,.3);
@@ -456,8 +458,9 @@
     </div>
   </div>
 
-  <button type="button" id="btn-gps-mati" class="btn-gps-mati" aria-label="Matikan GPS lokasi saya">
-    <span class="gps-dot" aria-hidden="true"></span>GPS nyala · Matikan
+  <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
+          aria-label="GPS menyala. Posisimu terlihat tim dan admin. Tap untuk menyembunyikan dari tim">
+    <span class="gps-dot" aria-hidden="true"></span><span id="gps-pill-text">Terlihat tim · Sembunyikan</span>
   </button>
   <button type="button" id="btn-lokasi" class="btn-lokasi" aria-pressed="false"
           aria-label="Lokasi saya: nyalakan GPS dan tunjukkan posisi saya di peta" title="Lokasi saya">
@@ -683,13 +686,14 @@ const state = {
   gpsWatchId: null,    // id watchPosition, null = GPS mati
   gpsFollow: false,    // peta mengikuti posisi saya
   gpsMencari: false,   // GPS nyala, posisi pertama belum terkunci
-  gpsDimatikanManual: false, // user mematikan GPS sendiri: jangan auto-start lagi sesi ini
+  gpsDimatikanManual: false, // izin lokasi ditolak: jangan auto-start lagi sesi ini
+  bagikanTim: true,    // true = posisi terlihat tim; false = disembunyikan dari tim (admin tetap melihat)
   myPos: null,         // {lat, lng, accuracy, at} posisi saya terakhir
   myLayer: null,       // layer titik biru + lingkaran akurasi
   lastShared: null,    // {lat, lng, at} posisi terakhir yang dikirim ke lokasi_live
   shareGagal: false,   // kirim posisi gagal (mis. tabel belum ada): berhenti mencoba sesi ini
-  liveLayer: null,     // layer marker posisi live tim (admin saja)
-  liveRows: new Map(), // user_id -> baris lokasi_live (admin saja)
+  liveLayer: null,     // layer marker posisi live tim (semua user approved)
+  liveRows: new Map(), // user_id -> baris lokasi_live yang boleh dibaca user ini (RLS)
   liveTimer: null,     // interval menyegarkan label "terakhir terlihat"
   authMode: "login",
   busy: false
@@ -946,9 +950,10 @@ $("#btn-recheck").addEventListener("click", async () => {
 });
 
 async function doLogout() {
-  await hapusPosisiLive(); // posisi saya hilang dari peta admin saat keluar
+  await hapusPosisiLive(); // posisi saya hilang dari peta tim/admin saat keluar
   stopGps(true); // hemat baterai: GPS berhenti saat keluar
   state.gpsDimatikanManual = false; // login berikutnya GPS auto-start lagi
+  state.bagikanTim = true; // pilihan user berikutnya dibaca dari barisnya sendiri
   try { await state.sb.auth.signOut(); } catch (e) { /* tetap keluar lokal */ }
   if (state.realtimeChannel) {
     state.sb.removeChannel(state.realtimeChannel);
@@ -984,10 +989,12 @@ async function enterApp() {
   await Promise.all([loadPins(), loadArsir()]);
   subscribeRealtime();
   setTimeout(() => state.map.invalidateSize(), 80);
-  // Admin: muat posisi live tim. Semua user approved: GPS auto-start
-  // (tanpa tap) supaya admin bisa melihat posisi tim; peta tidak
-  // melompat mengikuti sampai tombol target ditap sendiri.
-  if (state.profile.role === "admin") loadLiveLocations();
+  // Semua user approved: muat posisi live tim (yang menyembunyikan
+  // dari tim hanya terbaca admin, dijaga RLS) + pilihan bagikan
+  // sendiri, BARU GPS auto-start (tanpa tap) supaya pilihan
+  // menyembunyikan tidak sempat bocor ke tim. Peta tidak melompat
+  // mengikuti sampai tombol target ditap sendiri.
+  await loadLiveLocations();
   autoStartGps();
 }
 
@@ -1034,7 +1041,7 @@ function initMap() {
   state.arsirLayer = L.layerGroup();
   if (state.showPin) state.cluster.addTo(state.map);
   if (state.showArsir) state.arsirLayer.addTo(state.map);
-  state.liveLayer = L.layerGroup().addTo(state.map); // marker posisi live tim (admin)
+  state.liveLayer = L.layerGroup().addTo(state.map); // marker posisi live tim
   state.myLayer = L.layerGroup().addTo(state.map); // titik "Lokasi saya", selalu di atas
 
   // Geser peta manual = berhenti mengikuti posisi (titik tetap tampil).
@@ -1265,13 +1272,18 @@ async function openDetail(id) {
 /* ------------------------- lokasi saya (GPS) ------------------------- */
 /* GPS menyala OTOMATIS begitu user approved masuk peta (pertama kali
    browser tetap minta izin lokasi sekali; sesudah diizinkan, kunjungan
-   berikutnya otomatis). Titik biru tampil dan posisi dibagikan ke admin
-   lewat tabel lokasi_live, tapi peta TIDAK melompat mengikuti sampai
+   berikutnya otomatis). Titik biru tampil dan posisi dibagikan lewat
+   tabel lokasi_live: terlihat semua anggota tim, dan admin selalu bisa
+   melihat selama web terbuka. Peta TIDAK melompat mengikuti sampai
    tombol target ditap. Tap tombol target: peta mengikuti posisi.
    Geser peta manual: follow berhenti (titik tetap tampil), tap tombol
-   lagi untuk mengikuti lagi. Matikan lewat tombol kecil "GPS nyala ·
-   Matikan" — sesudah dimatikan manual, GPS tidak menyala sendiri lagi
-   dalam sesi itu. Yang disimpan hanya posisi terakhir, bukan riwayat. */
+   lagi untuk mengikuti lagi.
+   Pill di sebelah tombol target mengatur visibilitas ke TIM saja:
+   "Terlihat tim · Sembunyikan" <-> "Hanya admin · Tampilkan ke tim".
+   Menyembunyikan TIDAK menghentikan GPS/pengiriman ke admin — itu
+   disengaja dan ditulis jujur di toast. GPS berhenti hanya saat
+   logout, halaman ditutup, izin dicabut, atau GPS HP mati.
+   Yang disimpan hanya posisi terakhir, bukan riwayat. */
 
 function renderGpsButton() {
   const btn = $("#btn-lokasi");
@@ -1287,7 +1299,19 @@ function renderGpsButton() {
       : state.gpsFollow
         ? "Lokasi saya: GPS nyala, peta mengikuti posisi saya. Tap untuk pusatkan lagi"
         : "Lokasi saya: GPS nyala. Tap untuk ikuti posisi saya lagi");
-  $("#btn-gps-mati").classList.toggle("on", on);
+  // Pill visibilitas: indikator GPS nyala selalu terlihat selama
+  // posisi dibagikan (ke tim dan/atau admin), tidak ada pelacakan
+  // diam-diam tanpa indikator.
+  const pill = $("#btn-gps-bagikan");
+  pill.classList.toggle("on", on);
+  pill.classList.toggle("sembunyi", on && !state.bagikanTim);
+  pill.setAttribute("aria-pressed", state.bagikanTim ? "true" : "false");
+  $("#gps-pill-text").textContent = state.bagikanTim
+    ? "Terlihat tim · Sembunyikan"
+    : "Hanya admin · Tampilkan ke tim";
+  pill.setAttribute("aria-label", state.bagikanTim
+    ? "GPS menyala. Posisimu terlihat tim dan admin. Tap untuk menyembunyikan dari tim"
+    : "GPS menyala. Posisimu disembunyikan dari tim, admin tetap bisa melihat. Tap untuk menampilkan ke tim");
 }
 
 function drawMyPos() {
@@ -1335,8 +1359,11 @@ function onGpsPosition(pos) {
     toast(state.gpsFollow
       ? "📍 Posisi kamu ketemu (akurasi ±" +
         Math.round(state.myPos.accuracy) + " m). Peta mengikuti kamu."
-      : "📍 GPS nyala otomatis, posisimu terlihat admin. " +
-        "Tap tombol target kalau mau peta mengikuti kamu.");
+      : state.bagikanTim
+        ? "📍 GPS nyala otomatis, posisimu terlihat tim dan admin. " +
+          "Tap tombol target kalau mau peta mengikuti kamu."
+        : "📍 GPS nyala otomatis, posisimu hanya terlihat admin " +
+          "(disembunyikan dari tim). Tap tombol target kalau mau peta mengikuti kamu.");
   }
 }
 
@@ -1377,13 +1404,14 @@ function startGps(otomatis) {
   if (!otomatis && state.myPos) centerOnMyPos(false);
   else if (!state.myPos) {
     toast(otomatis
-      ? "GPS menyala otomatis… izinkan lokasi kalau browser bertanya. Posisimu terlihat admin selama GPS nyala."
+      ? "GPS menyala otomatis… izinkan lokasi kalau browser bertanya. Posisimu terlihat tim dan admin; bisa disembunyikan dari tim lewat tombol di peta."
       : "Mencari posisi GPS kamu… izinkan lokasi kalau browser bertanya.");
   }
 }
 
-// Dipanggil tiap masuk peta. Tidak menyala lagi bila user sudah
-// mematikannya manual (atau izin ditolak) dalam sesi ini.
+// Dipanggil tiap masuk peta. Tidak menyala lagi dalam sesi ini hanya
+// bila izin lokasi ditolak; menyembunyikan dari tim tidak menghentikan
+// GPS sama sekali.
 function autoStartGps() {
   if (state.gpsDimatikanManual || state.gpsWatchId !== null) return;
   startGps(true);
@@ -1400,7 +1428,7 @@ function stopGps(silent) {
   state.lastShared = null;
   if (state.myLayer) state.myLayer.clearLayers();
   renderGpsButton();
-  if (!silent) toast("GPS dimatikan. Posisimu tidak lagi dibagikan ke admin.");
+  if (!silent) toast("GPS berhenti. Posisi terakhir tetap tampil sampai kamu keluar atau membuka web lagi.");
 }
 
 $("#btn-lokasi").addEventListener("click", () => {
@@ -1415,10 +1443,20 @@ $("#btn-lokasi").addEventListener("click", () => {
   if (state.myPos) centerOnMyPos(false);
   else toast("GPS masih mencari posisi kamu…");
 });
-$("#btn-gps-mati").addEventListener("click", () => {
-  state.gpsDimatikanManual = true; // jangan nyala sendiri lagi sesi ini
-  hapusPosisiLive();
-  stopGps(false);
+$("#btn-gps-bagikan").addEventListener("click", () => {
+  // Yang dimatikan/dinyalakan hanya visibilitas ke TIM. GPS dan
+  // pengiriman posisi ke admin tetap jalan selama web terbuka.
+  state.bagikanTim = !state.bagikanTim;
+  try {
+    localStorage.setItem("peta-bagikan-" + state.profile.id,
+      state.bagikanTim ? "1" : "0");
+  } catch (e) { /* penyimpanan lokal tidak wajib */ }
+  renderGpsButton();
+  state.shareGagal = false; // coba kirim lagi walau kiriman sebelumnya gagal
+  sharePosisiLive(true); // langsung berlaku, realtime ke HP lain
+  toast(state.bagikanTim
+    ? "Posisimu sekarang terlihat tim dan admin."
+    : "Posisimu disembunyikan dari tim. Admin tetap bisa melihat selama web terbuka.");
 });
 
 /* ------------- posisi live tim: kirim punya sendiri ------------- */
@@ -1426,12 +1464,12 @@ $("#btn-gps-mati").addEventListener("click", () => {
    Ter-throttle: maks ±1x/10 detik, dan hanya bila bergeser >10 m atau
    sudah >30 detik sejak kiriman terakhir. Hemat baterai & kuota. */
 
-function sharePosisiLive() {
+function sharePosisiLive(force) {
   if (!state.sb || !state.profile || !state.profile.approved || !state.myPos) return;
   if (state.shareGagal) return;
   const now = Date.now();
   const last = state.lastShared;
-  if (last) {
+  if (last && !force) {
     if (now - last.at < 10000) return;
     const geser = haversineM(last.lat, last.lng, state.myPos.lat, state.myPos.lng);
     if (geser <= 10 && now - last.at < 30000) return;
@@ -1442,6 +1480,7 @@ function sharePosisiLive() {
     lat: state.myPos.lat,
     lng: state.myPos.lng,
     akurasi: state.myPos.accuracy || null,
+    bagikan: state.bagikanTim,
     updated_at: new Date(now).toISOString()
   }, { onConflict: "user_id" })).then(({ error }) => {
     // Tabel belum dibuat / RLS menolak: berhenti mencoba sesi ini,
@@ -1457,32 +1496,52 @@ async function hapusPosisiLive() {
   } catch (e) { /* best effort: marker akan tampil basi lalu pudar */ }
 }
 
-/* ------------- posisi live tim: admin melihat semua ------------- */
+/* ------------- posisi live tim: semua melihat yang berbagi ------------- */
 
 async function loadLiveLocations() {
-  if (!state.profile || state.profile.role !== "admin") return;
+  if (!state.profile || !state.profile.approved) return;
   const { data, error } = await state.sb.from("lokasi_live").select("*");
   if (error) return; // tabel belum ada: diam saja, fitur lain tetap jalan
   state.liveRows = new Map((data || []).map((r) => [r.user_id, r]));
+  // Pilihan sembunyi/tampil sendiri diingat dari baris lokasi_live;
+  // belum ada baris: pakai pilihan lokal terakhir, default terlihat.
+  const mine = state.liveRows.get(state.profile.id);
+  if (mine && typeof mine.bagikan === "boolean") {
+    state.bagikanTim = mine.bagikan;
+  } else {
+    try {
+      const lokal = localStorage.getItem("peta-bagikan-" + state.profile.id);
+      if (lokal !== null) state.bagikanTim = lokal === "1";
+    } catch (e) { /* abaikan */ }
+  }
+  renderGpsButton();
   renderLiveMarkers();
   if (!state.liveTimer) {
-    // Segarkan label "terakhir terlihat" + kepudaran posisi basi.
+    // Segarkan label "terakhir terlihat" + kepudaran posisi basi, dan
+    // muat ulang berkala: baris yang baru disembunyikan dari tim bisa
+    // tidak terkirim realtime ke sesama sales (RLS), jadi diselaraskan
+    // di sini paling lambat semenit.
     state.liveTimer = setInterval(() => {
       renderLiveMarkers();
       if (openSheetId === "sheet-admin") renderAdminLokasi();
+      loadLiveLocations();
     }, 60000);
   }
 }
 
 function renderLiveMarkers() {
   if (!state.map || !state.liveLayer) return;
-  if (!state.profile || state.profile.role !== "admin") {
+  if (!state.profile || !state.profile.approved) {
     state.liveLayer.clearLayers();
     return;
   }
+  const isAdmin = state.profile.role === "admin";
   state.liveLayer.clearLayers();
   for (const row of state.liveRows.values()) {
-    if (state.profile && row.user_id === state.profile.id) continue; // diri sendiri = titik biru
+    if (row.user_id === state.profile.id) continue; // diri sendiri = titik biru
+    // Yang menyembunyikan dari tim hanya terlihat admin (RLS juga
+    // menjaga ini di database; ini lapisan kedua di tampilan).
+    if (row.bagikan === false && !isAdmin) continue;
     const p = state.profiles.get(row.user_id);
     const nama = p ? p.nama : "Sales";
     const basi = posisiBasi(row.updated_at);
@@ -1497,7 +1556,8 @@ function renderLiveMarkers() {
       className: "live-label" + (basi ? " basi" : "")
     });
     marker.bindPopup(
-      '<div class="live-popup"><span class="lname">' + esc(nama) + "</span><br>" +
+      '<div class="live-popup"><span class="lname">' + esc(nama) + "</span>" +
+      (row.bagikan === false ? " (hanya admin)" : "") + "<br>" +
       (basi ? "Posisi terakhir " : "Posisi live, terakhir terlihat ") +
       esc(fmtTerakhir(row.updated_at)) +
       (row.akurasi ? "<br>Akurasi ±" + Math.round(row.akurasi) + " m" : "") +
@@ -1519,8 +1579,8 @@ function renderAdminLokasi() {
             style="min-height:56px;${basi ? "opacity:.65" : ""}">
       <span class="dot" style="width:18px;height:18px;border-radius:50%;background:${esc(basi ? "#9ca3af" : (p ? p.warna : "#2563eb"))};flex:0 0 auto" aria-hidden="true"></span>
       <span class="grow">
-        <span class="name">${esc(p ? p.nama : "Sales")}${state.profile && r.user_id === state.profile.id ? " (kamu)" : ""}</span><br>
-        <span class="meta">${basi ? "Terakhir terlihat " : "Live · terakhir terlihat "}${esc(fmtTerakhir(r.updated_at))}</span>
+        <span class="name">${esc(p ? p.nama : "Sales")}${state.profile && r.user_id === state.profile.id ? " (kamu)" : ""}${r.bagikan === false ? " · hanya admin" : ""}</span><br>
+        <span class="meta">${basi ? "Terakhir terlihat " : "Live · terakhir terlihat "}${esc(fmtTerakhir(r.updated_at))}${r.bagikan === false ? " · disembunyikan dari tim" : ""}</span>
       </span>
       <span aria-hidden="true">›</span>
     </button>`;
@@ -2075,8 +2135,9 @@ function subscribeRealtime() {
       else if (payload.new) drawArsir(payload.new);
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "lokasi_live" }, (payload) => {
-      // RLS: hanya admin yang menerima posisi orang lain.
-      if (!state.profile || state.profile.role !== "admin") return;
+      // RLS: semua approved menerima posisi yang berbagi ke tim;
+      // yang menyembunyikan dari tim hanya sampai ke admin.
+      if (!state.profile || !state.profile.approved) return;
       if (payload.eventType === "DELETE") {
         if (payload.old) state.liveRows.delete(payload.old.user_id);
       } else if (payload.new) {

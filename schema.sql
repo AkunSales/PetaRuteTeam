@@ -365,9 +365,12 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 6b. LOKASI LIVE: posisi terakhir tiap user (GPS otomatis)
--- Privasi: yang disimpan HANYA posisi terakhir (satu baris per user,
--- tertimpa terus) — BUKAN riwayat perjalanan. Hanya admin dan pemilik
--- yang bisa membaca; sesama sales tidak bisa melihat posisi orang lain.
+-- Aturan visibilitas (keputusan Bian): semua user approved bisa
+-- melihat posisi live anggota tim yang sedang berbagi (bagikan=true).
+-- Tiap sales bisa menyembunyikan posisinya dari TIM (bagikan=false),
+-- tapi admin tetap bisa melihatnya selama web mereka terbuka.
+-- Yang disimpan HANYA posisi terakhir (satu baris per user, tertimpa
+-- terus) — BUKAN riwayat perjalanan.
 -- (Blok ini sama persis dengan schema-lokasi-live.sql untuk proyek yang
 -- schema.sql-nya sudah terlanjur jalan.)
 -- ---------------------------------------------------------------------
@@ -377,17 +380,29 @@ create table if not exists public.lokasi_live (
   lat        double precision not null,
   lng        double precision not null,
   akurasi    double precision,
+  bagikan    boolean not null default true,
   updated_at timestamptz not null default now()
 );
+
+-- Untuk proyek yang tabelnya sudah ada sebelum kolom bagikan.
+alter table public.lokasi_live
+  add column if not exists bagikan boolean not null default true;
 
 alter table public.lokasi_live replica identity full;
 
 alter table public.lokasi_live enable row level security;
 
+-- Baca: admin melihat semua (termasuk yang menyembunyikan dari tim);
+-- pemilik barisnya sendiri; user approved lain hanya yang berbagi.
 drop policy if exists lokasi_live_select_admin_or_own on public.lokasi_live;
-create policy lokasi_live_select_admin_or_own on public.lokasi_live
+drop policy if exists lokasi_live_select_tim_or_admin_or_own on public.lokasi_live;
+create policy lokasi_live_select_tim_or_admin_or_own on public.lokasi_live
   for select to authenticated
-  using (public.is_admin() or user_id = auth.uid());
+  using (
+    public.is_admin()
+    or user_id = auth.uid()
+    or (public.is_approved() and bagikan = true)
+  );
 
 drop policy if exists lokasi_live_insert_own on public.lokasi_live;
 create policy lokasi_live_insert_own on public.lokasi_live
