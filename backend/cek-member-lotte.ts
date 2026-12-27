@@ -938,6 +938,7 @@ var SUPABASE_URL = env("SUPABASE_URL") ?? "";
 var SUPABASE_ANON_KEY = env("SUPABASE_ANON_KEY") ?? env("SUPABASE_PUBLISHABLE_KEY") ?? "";
 var SUPABASE_SERVICE_ROLE_KEY = env("SUPABASE_SERVICE_ROLE_KEY") ?? env("SUPABASE_SECRET_KEY") ?? "";
 var LOOKUP_HASH_SALT = env("LOOKUP_HASH_SALT") ?? "";
+var RECHECK_SECRET = env("RECHECK_SECRET") ?? "";
 var LOTTE_TIMEOUT_MS = Number(env("LOTTE_TIMEOUT_MS") ?? "15000");
 var DEFAULT_ORIGINS = [
   "https://akunsales.github.io",
@@ -1196,6 +1197,97 @@ function auditOutcome(code) {
       return "lotte_error";
   }
 }
+async function handleRecheckPending(req) {
+  if (!RECHECK_SECRET || req.headers.get("x-recheck-secret") !== RECHECK_SECRET) {
+    return json(req, 401, { ok: false, error: { code: "UNAUTHORIZED", message: "Secret recheck salah." } });
+  }
+  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false }
+  });
+  const nowIso = new Date().toISOString();
+  const { data: tokos, error } = await admin.from("toko").select("id,nama,telepon,member_email,cust_name").eq("member_status", "registered_pending").is("cust_no", null).lte("member_recheck_at", nowIso).order("member_recheck_at", { ascending: true }).limit(10);
+  if (error)
+    return json(req, 500, { ok: false, error: { code: "DATABASE_ERROR", message: error.message } });
+  let checked = 0, updated = 0;
+  for (const t of tokos ?? []) {
+    if (!t.telepon || !t.member_email)
+      continue;
+    const { data: kunj } = await admin.from("kunjungan").select("id,user_id").eq("toko_id", t.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!kunj?.user_id)
+      continue;
+    let phone, email;
+    try {
+      phone = normalizeIndonesianPhone(t.telepon);
+      email = validateEmail(t.member_email);
+    } catch {
+      continue;
+    }
+    const [phoneHash, emailHash] = await Promise.all([
+      sha256Hex(`${LOOKUP_HASH_SALT}:phone:${phone}`),
+      sha256Hex(`${LOOKUP_HASH_SALT}:email:${email}`)
+    ]);
+    const { data: claimRows } = await admin.rpc("claim_member_lookup", {
+      p_user_id: kunj.user_id,
+      p_phone_hash: phoneHash,
+      p_email_hash: emailHash,
+      p_phone_masked: maskPhone(phone),
+      p_email_masked: maskEmail(email)
+    });
+    const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
+    if (!claim?.allowed)
+      continue;
+    checked++;
+    try {
+      const flow = await lookupAtLotte({
+        phone,
+        email,
+        canvasserId: validateCanvasserId(claim.canvasser_id),
+        mode: "lookup",
+        fields: {}
+      });
+      await admin.rpc("finish_member_lookup", {
+        p_audit_id: claim.audit_id,
+        p_outcome: flow.kind === "registered" ? "registered" : "unregistered",
+        p_error_code: null
+      });
+      const checkedAt = new Date().toISOString();
+      if (flow.kind === "registered") {
+        const patch = {
+          cust_name: flow.result.custName,
+          cust_no: flow.result.custNo,
+          cust_level: flow.result.level,
+          biz_name: flow.result.custName,
+          member_status: "registered",
+          member_checked_at: checkedAt,
+          member_recheck_at: null
+        };
+        await admin.from("toko").update({ ...patch, updated_at: checkedAt }).eq("id", t.id);
+        await admin.from("kunjungan").update(patch).eq("toko_id", t.id).eq("member_status", "registered_pending");
+        updated++;
+      } else {
+        const next = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        await admin.from("toko").update({
+          member_checked_at: checkedAt,
+          member_recheck_at: next,
+          updated_at: checkedAt
+        }).eq("id", t.id);
+        await admin.from("kunjungan").update({
+          member_checked_at: checkedAt,
+          member_recheck_at: next
+        }).eq("toko_id", t.id).eq("member_status", "registered_pending");
+      }
+    } catch (e) {
+      await admin.rpc("finish_member_lookup", {
+        p_audit_id: claim.audit_id,
+        p_outcome: "lotte_error",
+        p_error_code: e instanceof LotteLookupError ? e.code : "INTERNAL_ERROR"
+      }).then(() => {}, () => {});
+      const next = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      await admin.from("toko").update({ member_recheck_at: next }).eq("id", t.id);
+    }
+  }
+  return json(req, 200, { ok: true, status: "recheck_pending", checked, updated });
+}
 async function handleRequest(req) {
   const cors = corsHeaders(req);
   if (cors === null) {
@@ -1229,6 +1321,14 @@ async function handleRequest(req) {
         message: "LOOKUP_HASH_SALT belum diatur (minimal 16 karakter)."
       }
     });
+  }
+  if (req.headers.get("x-recheck-secret")) {
+    let peek = {};
+    try {
+      peek = await req.clone().json();
+    } catch {}
+    if (peek.mode === "recheck_pending")
+      return handleRecheckPending(req);
   }
   const authHeader = req.headers.get("authorization") ?? "";
   if (!authHeader.toLowerCase().startsWith("bearer ")) {
@@ -1447,4 +1547,3 @@ async function handleRequest(req) {
 var deno = globalThis.Deno;
 if (deno?.serve)
   deno.serve(handleRequest);
-

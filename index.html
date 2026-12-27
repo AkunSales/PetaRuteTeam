@@ -225,6 +225,28 @@
   .action-bar #mode-brush[aria-pressed="true"]{background:var(--brand);color:#fff}
   .action-bar #btn-filter{flex:.8}
   .action-bar #btn-profil{flex:.8}
+  .action-bar #btn-laporan{flex:.85}
+  /* Menu Laporan harian */
+  .lap-range{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lap-range>div{min-width:0}.lap-range input{width:100%;min-width:0;box-sizing:border-box}.lap-edit input,.lap-edit select,.lap-edit textarea{width:100%;min-width:0;box-sizing:border-box}
+  .lap-range label{margin-top:6px}
+  .lap-day{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin-top:12px}
+  .lap-day-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .lap-day-head strong{font-size:15px}
+  .lap-progres{font-weight:900;color:var(--brand);white-space:nowrap}
+  .lap-item{display:flex;gap:10px;border-top:1px solid var(--line);padding:10px 0;align-items:flex-start}
+  .lap-item img{width:54px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto;background:#eef2f6}
+  .lap-item .lap-foto-kosong{width:54px;height:54px;border-radius:10px;flex:0 0 auto;background:#eef2f6;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .lap-main{flex:1;min-width:0}
+  .lap-main .lap-nama{font-weight:900;overflow-wrap:anywhere}
+  .lap-main .lap-meta{font-size:12.5px;color:#5b6b7a;overflow-wrap:anywhere}
+  .lap-urut{display:flex;flex-direction:column;gap:4px}
+  .lap-urut button{min-width:40px;min-height:40px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:900}
+  .lap-check{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:800;margin:6px 0 0}
+  .lap-check input{width:22px;height:22px;flex:0 0 auto}
+  .lap-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .lap-edit label{margin:0;font-size:12px}
+  .lap-edit .lap-wide{grid-column:1/-1}
+  @media (max-width:420px){.lap-edit{grid-template-columns:1fr}.lap-range{grid-template-columns:1fr 1fr}}
 
   /* Toolbar brush ringkas: dua baris ramping di bawah */
   .brush-panel{
@@ -515,6 +537,7 @@
     <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in</button>
     <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush</button>
     <button type="button" id="btn-filter" aria-haspopup="dialog">🎛️ Filter</button>
+    <button type="button" id="btn-laporan" aria-haspopup="dialog">📋 Laporan</button>
     <button type="button" id="btn-profil" aria-haspopup="dialog">👤 Profil</button>
   </nav>
 
@@ -760,6 +783,30 @@
   </form>
 </section>
 
+<!-- ================= LAPORAN HARIAN ================= -->
+<section id="sheet-laporan" class="sheet" role="dialog" aria-modal="true" aria-labelledby="laporan-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="laporan-title">Laporan harian</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup laporan">✕</button>
+  </div>
+  <p class="hint" style="margin-top:0">Kunjungan check-inmu tersusun per hari. Atur yang masuk laporan (maksimal 5 per hari), urutan, dan isian cepatnya, lalu download JSON untuk diedit dan di-export PPT di web Laporan Kerja SE.</p>
+  <div class="lap-range">
+    <div><label for="lap-mulai">Tanggal mulai</label><input id="lap-mulai" type="date"></div>
+    <div><label for="lap-akhir">Tanggal akhir</label><input id="lap-akhir" type="date"></div>
+  </div>
+  <div id="lap-sales-wrap" class="hidden">
+    <label for="lap-sales">Sales (admin)</label>
+    <select id="lap-sales" aria-label="Pilih sales untuk laporan"></select>
+  </div>
+  <button type="button" id="btn-lap-muat" class="btn btn-primary mt">Muat kunjungan</button>
+  <p id="lap-status" class="hint" role="status" aria-live="polite"></p>
+  <div id="lap-days"></div>
+  <button type="button" id="btn-lap-json" class="btn btn-primary mt">⬇️ Download JSON draft</button>
+  <a class="btn btn-ghost mt" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://akunsales.github.io/LaporanVisitPPTstatik/" target="_blank" rel="noopener">Buka web Laporan Kerja SE (edit + Export PPT)</a>
+  <p class="hint">JSON berisi hari terpilih dengan 5 customer per hari (slot kosong dilengkapi), foto kunjungan ikut di dalam file. Di web satunya pilih Buka Draft, lalu atur dan Export PPT.</p>
+</section>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -851,7 +898,9 @@ const state = {
   alamatCache: new Map(), // "lat,lng" dibulatkan -> address Nominatim (alamat daftar)
   regAddressSeq: 0,    // penanda cascading/GPS alamat terakhir (abaikan respons basi)
   regUsahaSeq: 0,      // penanda cascading jenis usaha terakhir
-  regAddressTouched: false // user sudah mengubah alamat manual: GPS jangan menimpa
+  regAddressTouched: false, // user sudah mengubah alamat manual: GPS jangan menimpa
+  recheckDicoba: new Set(), // toko pending yang sudah dicek ulang sesi ini
+  laporan: null // {mulai,akhir,salesId,items:[kunjungan+toko],pilih:Set,urutan:Map,edit:Map}
 };
 
 /* ------------------------- util ------------------------- */
@@ -1147,6 +1196,7 @@ async function enterApp() {
   if (!state.map) initMap();
   await loadProfiles();
   await Promise.all([loadPins(), loadArsir()]);
+  recheckCustNoPending();
   subscribeRealtime();
   setTimeout(() => state.map.invalidateSize(), 80);
   // Semua user approved: muat posisi live tim (yang menyembunyikan
@@ -1416,6 +1466,11 @@ async function openDetail(id) {
       <dt>Terakhir</dt><dd>${esc(profileName(t.last_visit_by))} · ${esc(fmtWaktu(t.last_visit_at))}</dd>
       <dt>Hasil terakhir</dt><dd>${esc(HASIL_LABEL[t.last_visit_result] || "—")}</dd>
       <dt>Catatan</dt><dd>${esc(t.last_visit_note || "—")}</dd>
+      ${t.cust_no || t.cust_name || t.member_status ? `
+      <dt>Cust No.</dt><dd>${esc(t.cust_no || (t.member_status === "registered_pending" ? "menunggu (dicek otomatis ±15 menit)" : "—"))}</dd>
+      <dt>Cust Name</dt><dd>${esc(t.cust_name || "—")}</dd>
+      ${t.biz_name && t.biz_name !== t.cust_name ? `<dt>Biz. Name</dt><dd>${esc(t.biz_name)}</dd>` : ""}
+      ${t.cust_level ? `<dt>Level</dt><dd>${esc(t.cust_level)}</dd>` : ""}` : ""}
     </dl>
     <div class="btn-row">
       ${wa && validWA(wa)
@@ -3559,6 +3614,70 @@ async function uploadFoto(tokoId) {
   return data.publicUrl;
 }
 
+
+/* Hasil Cek/Daftar Member terakhir -> kolom member toko+kunjungan.
+   registered_pending: cust no belum keluar, recheck 15 menit lagi. */
+function memberColumnsDariHasil() {
+  const r = state.memberResult;
+  if (!r || !["registered", "registered_pending", "unregistered"].includes(r.status)) return null;
+  const now = new Date();
+  return {
+    cust_name: r.custName || null,
+    cust_no: r.custNo || null,
+    cust_level: r.level || null,
+    biz_name: r.custName || null,
+    member_email: state.memberSnapshot?.email || null,
+    member_status: r.status,
+    member_checked_at: now.toISOString(),
+    member_recheck_at: r.status === "registered_pending"
+      ? new Date(now.getTime() + 15 * 60 * 1000).toISOString() : null
+  };
+}
+
+/* Cadangan recheck cust no saat web dibuka (cron backend jalur utama):
+   toko pending lewat 15 menit dicek ulang sekali per sesi, lalu
+   cust no-nya ter-update sendiri di popup pin. */
+async function recheckCustNoPending() {
+  if (!state.sb || !state.profile?.approved) return;
+  const { data, error } = await state.sb.from("toko")
+    .select("id,nama,telepon,member_email")
+    .eq("member_status", "registered_pending").is("cust_no", null)
+    .lte("member_recheck_at", new Date().toISOString()).limit(5);
+  if (error || !data?.length) return;
+  for (const t of data) {
+    if (state.recheckDicoba.has(t.id) || !t.telepon || !t.member_email) continue;
+    state.recheckDicoba.add(t.id);
+    try {
+      const { data: res, error: fnErr } = await state.sb.functions.invoke(
+        "cek-member-lotte", { body: { phone: t.telepon, email: t.member_email, consent: true } });
+      if (fnErr || !res?.ok) continue;
+      const now = new Date().toISOString();
+      if (res.status === "registered") {
+        const patch = {
+          cust_name: res.custName || null, cust_no: res.custNo || null,
+          cust_level: res.level || null, biz_name: res.custName || null,
+          member_status: "registered", member_checked_at: now,
+          member_recheck_at: null, updated_at: now
+        };
+        await state.sb.from("toko").update(patch).eq("id", t.id);
+        await state.sb.from("kunjungan").update({
+          cust_name: patch.cust_name, cust_no: patch.cust_no,
+          cust_level: patch.cust_level, biz_name: patch.biz_name,
+          member_status: "registered", member_checked_at: now,
+          member_recheck_at: null
+        }).eq("toko_id", t.id).eq("member_status", "registered_pending");
+        toast("Cust No. " + t.nama + " sudah keluar: " + (res.custNo || "—"));
+        loadPins();
+      } else if (res.status === "unregistered") {
+        const next = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        await state.sb.from("toko").update({
+          member_checked_at: now, member_recheck_at: next, updated_at: now
+        }).eq("id", t.id);
+      }
+    } catch { /* diam: cron backend tetap jalan */ }
+  }
+}
+
 async function handleCheckinSubmit(e) {
   e.preventDefault();
   if (state.busy) return;
@@ -3614,16 +3733,18 @@ async function handleCheckinSubmit(e) {
         lat: state.checkin.lat,
         lng: state.checkin.lng,
         status: HASIL_KE_STATUS[state.hasil],
-        created_by: state.profile.id
+        created_by: state.profile.id,
+        ...(memberColumnsDariHasil() || {})
       }).select("*").single();
       if (error) throw error;
       tokoId = data.id;
       upsertMarker(data);
-    } else if (jalan || teleponRaw) {
-      // Lengkapi data toko lama bila form diisi.
+    } else if (jalan || teleponRaw || memberColumnsDariHasil()) {
+      // Lengkapi data toko lama bila form diisi / ada hasil member.
       await state.sb.from("toko").update({
         jalan: jalan || undefined,
         telepon: teleponRaw ? normalizeWA(teleponRaw) : undefined,
+        ...(memberColumnsDariHasil() || {}),
         updated_at: new Date().toISOString()
       }).eq("id", tokoId);
     }
@@ -3644,7 +3765,8 @@ async function handleCheckinSubmit(e) {
       catatan: catatan || null,
       foto_url: fotoUrl,
       lat: state.checkin.lat,
-      lng: state.checkin.lng
+      lng: state.checkin.lng,
+      ...(memberColumnsDariHasil() || {})
     });
     if (kErr) throw kErr;
 
@@ -3661,6 +3783,344 @@ async function handleCheckinSubmit(e) {
   }
 }
 $("#form-checkin").addEventListener("submit", handleCheckinSubmit);
+
+
+/* ------------------------- laporan harian -------------------------
+   Menu Laporan: kunjungan check-in tersusun per hari, diatur
+   (pilih maks 5/hari, urutan, edit cepat), lalu di-download
+   sebagai JSON draft persis format web Laporan Kerja SE
+   ({app:"laporan-kerja-se",version:2,...}) untuk diedit dan
+   di-export PPT di sana. Generator PPT tidak digandakan di sini. */
+const LAP_TOP5_NEW = ["Kapal api mix 23 gr (4)","Kapal api mini gr (1)","Indomie goreng (5)","Indomie rendang (1)","Indomie soto (4)"];
+const LAP_TOP5_REA = ["Kapal api (6 kt)","Abc Susu (2 Kt)","Indomie goreng (5)","Indomie soto (2 Ktn)","Indomie AB (2 KT)"];
+const LAP_FB_MEMBER = ["Berminat menjadi member dan berbelanja untuk kebutuhan warung.",
+  "Bersedia membuat member, berminat belanja dan mengorder.",
+  "Berminat berbelanja dan membuat member Lotte Mart.",
+  "Mau menjadi member dan berencana belanja kebutuhan toko.",
+  "Bersedia menjadi member dan akan belanja kebutuhan sembako."];
+const LAP_FB_REFUSE = ["Belum berminat menjadi member karena stok masih banyak.",
+  "Sudah memiliki langganan sehingga belum berminat berbelanja di Lotte.",
+  "Belum berminat menjadi member, diminta berkunjung di lain waktu.",
+  "Masih mempertimbangkan, belum mau membuat member saat ini.",
+  "Belum berminat, stok di warung masih cukup."];
+const LAP_FB_REACTIVE = ["Berminat berbelanja dan mengorder.",
+  "Berminat untuk berbelanja, berencana untuk belanja selanjutnya.",
+  "Bersedia belanja lagi dan mengorder kebutuhan warung.",
+  "Masih mempertimbangkan, diminta berkunjung di lain waktu."];
+const LAP_BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const LAP_HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
+
+function lapPad(n) { return String(n).padStart(2, "0"); }
+function lapIso(d) { return d.getFullYear() + "-" + lapPad(d.getMonth() + 1) + "-" + lapPad(d.getDate()); }
+function lapTanggalLokal(iso) {
+  const d = new Date(iso);
+  return lapIso(d);
+}
+function lapTanggalPanjang(isoDate) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return LAP_HARI[dt.getDay()] + ", " + d + " " + LAP_BULAN[m - 1] + " " + y;
+}
+function lapFormatDariKunjungan(k) {
+  if (k.hasil === "reactive") return "reactive";
+  if (k.hasil === "new_member" || k.hasil === "refuse") return "new_member";
+  return k.member_status === "registered" && k.cust_no ? "reactive" : "new_member";
+}
+function lapFeedbackTemplate(k, index) {
+  if (k.catatan && k.catatan.trim()) return k.catatan.trim();
+  const arr = k.hasil === "refuse" ? LAP_FB_REFUSE
+    : lapFormatDariKunjungan(k) === "reactive" ? LAP_FB_REACTIVE : LAP_FB_MEMBER;
+  return arr[index % arr.length];
+}
+let lapUid = 1;
+function lapCustomerKosong(slot) {
+  return { id: lapUid++, slot, format: "new_member", name: "", bizName: "", syncBiz: true,
+    contact: "", email: "", custGrp: "Retailer", custType: "40 - Small", address: "",
+    avgSales: "10 Mio/Day", buyingPotency: "", register: "NEW MEMBER", reason: "",
+    cardNo: "", grpType: "Retail / warung", potency: "5 Mio/Month", previsit: "",
+    objective: "Re-active", takingOrder: "yes", feedback: "",
+    top5Dry: LAP_TOP5_NEW.slice(), top5Fresh: ["", "", "", "", ""],
+    orders: [0,1,2,3,4].map(() => ({ produk: "", qty: "" })),
+    whereBuy: [0,1,2].map(() => ({ place: "", freq: "" })),
+    historyMonths: ["Jan","Feb","Mar","Apr","May","Jun"],
+    historyRows: [0,1,2].map(() => ["","","","","","",""]),
+    photoMode: 1, photos: [null, null] };
+}
+function lapCustomerDariKunjungan(k, slot, index, foto) {
+  const t = k.toko || {};
+  const format = lapFormatDariKunjungan(k);
+  const edit = (state.laporan && state.laporan.edit.get(k.id)) || {};
+  const name = edit.name ?? k.cust_name ?? t.cust_name ?? t.nama ?? "";
+  const bizName = edit.bizName ?? k.biz_name ?? t.biz_name ?? name;
+  const c = lapCustomerKosong(slot);
+  c.format = format;
+  c.name = name;
+  c.bizName = bizName;
+  c.syncBiz = bizName === name;
+  c.contact = edit.contact ?? t.telepon ?? "";
+  c.email = k.member_email ?? t.member_email ?? "";
+  c.address = edit.address ?? t.jalan ?? "";
+  c.register = edit.register ?? (k.hasil === "refuse" ? "REFUSE" : "NEW MEMBER");
+  c.reason = k.hasil === "refuse" ? "Belum berminat menjadi member" : "";
+  c.cardNo = k.cust_no ?? t.cust_no ?? "";
+  c.feedback = edit.feedback ?? lapFeedbackTemplate(k, index);
+  c.top5Dry = (format === "reactive" ? LAP_TOP5_REA : LAP_TOP5_NEW).slice();
+  if (format === "reactive") {
+    c.avgSales = "50 Mio/Month";
+    c.previsit = "No buying in the last 8 months";
+  }
+  if (foto) c.photos = [foto, null];
+  return c;
+}
+function lapLabelWeek(mulai) {
+  const [y, m, d] = mulai.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const week = Math.ceil(d / 7);
+  return "Week " + week + " " + LAP_BULAN[m - 1] + " " + y;
+}
+async function lapFotoDataUrl(url) {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = dataUrl;
+    });
+    return { src: dataUrl, w: img.naturalWidth, h: img.naturalHeight,
+      fit: "cover", zoom: 1, panX: 0, panY: 0 };
+  } catch { return null; }
+}
+async function lapBangunDraft() {
+  const L = state.laporan;
+  const perHari = new Map();
+  for (const k of L.items) {
+    if (!L.pilih.has(k.id)) continue;
+    const tgl = lapTanggalLokal(k.created_at);
+    if (!perHari.has(tgl)) perHari.set(tgl, []);
+    perHari.get(tgl).push(k);
+  }
+  const dates = [];
+  const d = new Date(L.mulai + "T00:00:00");
+  const end = new Date(L.akhir + "T00:00:00");
+  while (d <= end) { dates.push(lapIso(d)); d.setDate(d.getDate() + 1); }
+  const days = [];
+  let index = 0;
+  for (const date of dates) {
+    const list = (perHari.get(date) || [])
+      .sort((a, b) => (L.urutan.get(a.id) ?? 0) - (L.urutan.get(b.id) ?? 0))
+      .slice(0, 5);
+    const customers = [];
+    for (let i = 0; i < 5; i++) {
+      const k = list[i];
+      if (!k) { customers.push(lapCustomerKosong(i + 1)); continue; }
+      const foto = await lapFotoDataUrl(k.foto_url || k.toko?.foto_url);
+      customers.push(lapCustomerDariKunjungan(k, i + 1, index++, foto));
+    }
+    days.push({ id: lapUid++, date, customers });
+  }
+  const owner = profileName(L.salesId) || state.profile?.nama || "";
+  return { app: "laporan-kerja-se", version: 2,
+    label: lapLabelWeek(L.mulai), owner,
+    firstDate: L.mulai, days };
+}
+function lapRender() {
+  const L = state.laporan;
+  const wrap = $("#lap-days");
+  if (!L || !L.items.length) {
+    wrap.innerHTML = '<p class="hint">Belum ada kunjungan pada rentang ini.</p>';
+    return;
+  }
+  const perHari = new Map();
+  for (const k of L.items) {
+    const tgl = lapTanggalLokal(k.created_at);
+    if (!perHari.has(tgl)) perHari.set(tgl, []);
+    perHari.get(tgl).push(k);
+  }
+  wrap.innerHTML = [...perHari.keys()].sort().map((tgl) => {
+    const list = perHari.get(tgl)
+      .sort((a, b) => (L.urutan.get(a.id) ?? 0) - (L.urutan.get(b.id) ?? 0));
+    const dipilih = list.filter((k) => L.pilih.has(k.id)).length;
+    return `<div class="lap-day"><div class="lap-day-head">
+      <strong>${esc(lapTanggalPanjang(tgl))}</strong>
+      <span class="lap-progres">${dipilih}/5</span></div>` +
+      list.map((k) => {
+        const t = k.toko || {};
+        const edit = L.edit.get(k.id) || {};
+        const foto = k.foto_url || t.foto_url;
+        return `<div class="lap-item" data-lap-id="${esc(k.id)}">
+          ${foto ? `<img src="${esc(foto)}" alt="Foto ${esc(t.nama || "toko")}">`
+                 : '<div class="lap-foto-kosong" aria-hidden="true">🏪</div>'}
+          <div class="lap-main">
+            <div class="lap-nama">${esc(t.nama || k.cust_name || "Toko")}</div>
+            <div class="lap-meta">${esc(HASIL_LABEL[k.hasil] || k.hasil)} · Cust No. ${esc(k.cust_no || t.cust_no || "—")} · ${esc(fmtWaktu(k.created_at))}</div>
+            <label class="lap-check"><input type="checkbox" data-lap-pilih ${L.pilih.has(k.id) ? "checked" : ""}> Masuk laporan</label>
+            <div class="lap-edit">
+              <label>Nama<input data-lap-edit="name" value="${esc(edit.name ?? k.cust_name ?? t.cust_name ?? t.nama ?? "")}"></label>
+              <label>Biz. Name<input data-lap-edit="bizName" value="${esc(edit.bizName ?? k.biz_name ?? t.biz_name ?? k.cust_name ?? t.nama ?? "")}"></label>
+              <label>Contact<input data-lap-edit="contact" value="${esc(edit.contact ?? t.telepon ?? "")}"></label>
+              <label>Register<select data-lap-edit="register">
+                <option ${((edit.register ?? (k.hasil === "refuse" ? "REFUSE" : "NEW MEMBER")) === "NEW MEMBER") ? "selected" : ""}>NEW MEMBER</option>
+                <option ${((edit.register ?? (k.hasil === "refuse" ? "REFUSE" : "NEW MEMBER")) === "REFUSE") ? "selected" : ""}>REFUSE</option>
+              </select></label>
+              <label class="lap-wide">Address<input data-lap-edit="address" value="${esc(edit.address ?? t.jalan ?? "")}"></label>
+              <label class="lap-wide">Feedback<textarea data-lap-edit="feedback" rows="2">${esc(edit.feedback ?? lapFeedbackTemplate(k, 0))}</textarea></label>
+            </div>
+          </div>
+          <div class="lap-urut">
+            <button type="button" data-lap-naik aria-label="Naikkan urutan">↑</button>
+            <button type="button" data-lap-turun aria-label="Turunkan urutan">↓</button>
+          </div>
+        </div>`;
+      }).join("") + "</div>";
+  }).join("");
+  wrap.querySelectorAll("[data-lap-id]").forEach((el) => {
+    const id = el.dataset.lapId;
+    const k = L.items.find((x) => String(x.id) === id);
+    el.querySelector("[data-lap-pilih]").addEventListener("change", (e) => {
+      const tgl = lapTanggalLokal(k.created_at);
+      const dipilih = L.items.filter((x) =>
+        lapTanggalLokal(x.created_at) === tgl && L.pilih.has(x.id)).length;
+      if (e.target.checked && dipilih >= 5) {
+        e.target.checked = false;
+        toast("Sudah 5 customer hari itu. Lepas satu dulu.", true);
+        return;
+      }
+      e.target.checked ? L.pilih.add(k.id) : L.pilih.delete(k.id);
+      lapRender();
+    });
+    el.querySelectorAll("[data-lap-edit]").forEach((input) => {
+      input.addEventListener("change", async () => {
+        const edit = L.edit.get(k.id) || {};
+        edit[input.dataset.lapEdit] = input.value;
+        L.edit.set(k.id, edit);
+        // Simpan seperlunya: feedback ke catatan kunjungan,
+        // nama/biz/contact/address ke toko.
+        try {
+          if (input.dataset.lapEdit === "feedback") {
+            await state.sb.from("kunjungan")
+              .update({ catatan: input.value || null }).eq("id", k.id);
+            k.catatan = input.value;
+          } else if (k.toko_id) {
+            const patch = {};
+            if (input.dataset.lapEdit === "name") patch.cust_name = input.value || null;
+            if (input.dataset.lapEdit === "bizName") patch.biz_name = input.value || null;
+            if (input.dataset.lapEdit === "contact") patch.telepon = input.value ? normalizeWA(input.value) : null;
+            if (input.dataset.lapEdit === "address") patch.jalan = input.value || null;
+            if (Object.keys(patch).length) {
+              patch.updated_at = new Date().toISOString();
+              await state.sb.from("toko").update(patch).eq("id", k.toko_id);
+              Object.assign(k.toko || {}, patch);
+            }
+          }
+        } catch { toast("Perubahan hanya tersimpan di draft JSON, gagal ke database.", true); }
+      });
+    });
+    const geser = (arah) => {
+      const tgl = lapTanggalLokal(k.created_at);
+      const list = L.items.filter((x) => lapTanggalLokal(x.created_at) === tgl)
+        .sort((a, b) => (L.urutan.get(a.id) ?? 0) - (L.urutan.get(b.id) ?? 0));
+      const i = list.findIndex((x) => x.id === k.id);
+      const j = i + arah;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      list.forEach((x, n) => L.urutan.set(x.id, n));
+      lapRender();
+    };
+    el.querySelector("[data-lap-naik]").addEventListener("click", () => geser(-1));
+    el.querySelector("[data-lap-turun]").addEventListener("click", () => geser(1));
+  });
+}
+async function lapMuat() {
+  const mulai = $("#lap-mulai").value;
+  const akhir = $("#lap-akhir").value;
+  if (!mulai || !akhir || akhir < mulai) {
+    toast("Rentang tanggal laporan belum benar.", true);
+    return;
+  }
+  const salesId = state.profile?.role === "admin"
+    ? ($("#lap-sales").value || state.profile.id) : state.profile.id;
+  $("#lap-status").textContent = "Memuat kunjungan…";
+  const dari = new Date(mulai + "T00:00:00").toISOString();
+  const sampai = new Date(akhir + "T23:59:59").toISOString();
+  const { data, error } = await state.sb.from("kunjungan")
+    .select("*, toko:toko_id(*)")
+    .eq("user_id", salesId)
+    .gte("created_at", dari).lte("created_at", sampai)
+    .order("created_at", { ascending: true }).limit(500);
+  if (error) {
+    $("#lap-status").textContent = friendlyError(error, "Kunjungan gagal dimuat.");
+    return;
+  }
+  const items = data || [];
+  const pilih = new Set();
+  const urutan = new Map();
+  const perHari = new Map();
+  items.forEach((k, i) => {
+    urutan.set(k.id, i);
+    const tgl = lapTanggalLokal(k.created_at);
+    const n = perHari.get(tgl) || 0;
+    if (["new_member", "reactive", "refuse"].includes(k.hasil) && n < 5) {
+      pilih.add(k.id);
+      perHari.set(tgl, n + 1);
+    }
+  });
+  state.laporan = { mulai, akhir, salesId, items, pilih, urutan, edit: new Map() };
+  $("#lap-status").textContent = items.length
+    ? items.length + " kunjungan dimuat. Centang dan urutkan, lalu download JSON."
+    : "Tidak ada kunjungan pada rentang ini.";
+  lapRender();
+}
+function openLaporan() {
+  const now = new Date();
+  const senin = new Date(now);
+  senin.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  if (!$("#lap-mulai").value) $("#lap-mulai").value = lapIso(senin);
+  if (!$("#lap-akhir").value) $("#lap-akhir").value = lapIso(now);
+  const admin = state.profile?.role === "admin";
+  $("#lap-sales-wrap").classList.toggle("hidden", !admin);
+  if (admin) {
+    const sel = $("#lap-sales");
+    sel.innerHTML = [...state.profiles.values()].filter((p) => p.approved)
+      .map((p) => `<option value="${esc(p.id)}" ${p.id === state.profile.id ? "selected" : ""}>${esc(p.nama)}</option>`)
+      .join("");
+  }
+  openSheet("sheet-laporan");
+  lapMuat();
+}
+$("#btn-laporan").addEventListener("click", openLaporan);
+$("#btn-lap-muat").addEventListener("click", lapMuat);
+$("#btn-lap-json").addEventListener("click", async () => {
+  if (!state.laporan) await lapMuat();
+  if (!state.laporan) return;
+  const btn = $("#btn-lap-json");
+  btn.disabled = true;
+  btn.textContent = "Menyiapkan JSON + foto…";
+  try {
+    const draft = await lapBangunDraft();
+    const blob = new Blob([JSON.stringify(draft)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "Draft_" + draft.label.replace(/\s+/g, "_") + "_" +
+      draft.firstDate + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("JSON draft terdownload. Buka di web Laporan Kerja SE lewat Buka Draft.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "⬇️ Download JSON draft";
+  }
+});
+
 
 /* ------------------------- arsir jalan ------------------------- */
 
