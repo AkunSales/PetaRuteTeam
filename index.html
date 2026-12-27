@@ -2013,9 +2013,29 @@ function regFieldLabel(f, level) {
   }
   return raw;
 }
+function registerDiagnosticsHtml(data) {
+  const d = data && (data.registerDiagnostics ||
+    (data.diagnostics && data.diagnostics.registerDiagnostics));
+  if (!d) return "";
+  return "<p><strong>Diagnostik pendaftaran gagal:</strong></p><ul>" +
+    "<li>" + esc(d.method || "POST") + " " + esc(d.actionPath || "-") +
+    " · HTTP " + Number(d.httpStatus || 0) + "</li>" +
+    "<li>Field terkirim: " + esc((d.sentFields || []).join(", ") || "-") + "</li>" +
+    "<li>Field form tidak terkirim: " +
+    esc((d.notSentFields || []).join(", ") || "-") + "</li>" +
+    (d.responseSnippet
+      ? "<li>Respons Lotte: " + esc(d.responseSnippet) + "</li>" : "") +
+    "</ul>";
+}
 function addressAuditHtml(data) {
   const audit = data && data.addressAudit;
-  if (!audit) return "";
+  const diag = registerDiagnosticsHtml(data);
+  if (!audit) {
+    return diag
+      ? '<details class="reg-audit" open><summary>Audit alamat (untuk screenshot)</summary>' +
+        diag + "</details>"
+      : "";
+  }
   const selects = (audit.selects || []).map((x) =>
     "<li>" + esc(x.label || x.name) + " · name=" + esc(x.name || "-") +
     " · id=" + esc(x.id || "-") + " · " + Number(x.optionCount || 0) + " pilihan" +
@@ -2032,7 +2052,7 @@ function addressAuditHtml(data) {
     "<p><strong>Script eksternal dipindai:</strong></p><ul>" +
     (scripts || "<li>tidak ada</li>") + "</ul>" +
     "<p><strong>Endpoint AJAX terdeteksi:</strong></p><ul>" +
-    (endpoints || "<li>belum terdeteksi</li>") + "</ul></details>";
+    (endpoints || "<li>belum terdeteksi</li>") + "</ul>" + diag + "</details>";
 }
 function normalizeRegText(s) {
   return String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ")
@@ -2667,7 +2687,12 @@ async function handleDaftarMember(data) {
     if (error || !res || res.ok !== true) {
       const err = await memberErrorMessage(res, error);
       showRegistrationStep(
-        { ...data, status: "register_error", message: err.message },
+        { ...data, status: "register_error", message: err.message,
+          diagnostics: err.diagnostics || null,
+          registerDiagnostics: (err.diagnostics &&
+            err.diagnostics.registerDiagnostics) || null,
+          addressAudit: (err.diagnostics && err.diagnostics.addressAudit) ||
+            data.addressAudit },
         "Pendaftaran gagal");
       return;
     }
@@ -2694,6 +2719,7 @@ async function handleDaftarMember(data) {
     } else {
       showMemberResult("err",
         "<strong>Hasil pendaftaran tidak dikenali</strong>" + esc(res.message || "") +
+        addressAuditHtml(res) +
         (res.continueRegistration && state.canvasserId
           ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-primary mt" style="width:100%">Cadangan: daftar di tab Lotte</button>'
           : ""));
@@ -2702,7 +2728,12 @@ async function handleDaftarMember(data) {
   } catch (err) {
     const e2 = await memberErrorMessage(null, err);
     showRegistrationStep(
-      { ...data, status: "register_error", message: e2.message },
+      { ...data, status: "register_error", message: e2.message,
+        diagnostics: e2.diagnostics || null,
+        registerDiagnostics: (e2.diagnostics &&
+          e2.diagnostics.registerDiagnostics) || null,
+        addressAudit: (e2.diagnostics && e2.diagnostics.addressAudit) ||
+          data.addressAudit },
       "Pendaftaran gagal");
   } finally {
     state.memberBusy = false;
