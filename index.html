@@ -691,6 +691,21 @@
   <div id="admin-pending"></div>
   <h3 class="mt">User aktif</h3>
   <div id="admin-active"></div>
+
+  <div id="admin-reset" class="hidden">
+    <h3 class="mt">Reset PIN anggota</h3>
+    <p class="hint">PIN lama tidak bisa dibaca siapa pun, termasuk admin. Reset menetapkan PIN baru sementara untuk <strong id="admin-reset-target">—</strong>. Sampaikan PIN itu ke anggota lewat jalur pribadi, lalu minta dia menggantinya sendiri di tab Profil sesudah login.</p>
+    <p id="admin-reset-message" class="form-ok hidden" role="status" aria-live="polite"></p>
+    <p id="admin-reset-error" class="form-error hidden" role="alert"></p>
+    <label for="admin-reset-pin">PIN baru sementara (angka, 6–12 digit)</label>
+    <input id="admin-reset-pin" type="password" inputmode="numeric" autocomplete="off"
+           pattern="[0-9]*" maxlength="12" placeholder="Contoh: 483920">
+    <div class="btn-row mt">
+      <button type="button" id="btn-admin-reset-acak" class="btn btn-ghost">🎲 Acak PIN 6 digit</button>
+      <button type="button" id="btn-admin-reset-kirim" class="btn btn-primary">Tetapkan PIN baru</button>
+      <button type="button" id="btn-admin-reset-batal" class="btn btn-ghost">Batal</button>
+    </div>
+  </div>
 </section>
 
 <!-- ================= PROFIL ================= -->
@@ -719,6 +734,18 @@
            spellcheck="false" maxlength="32" placeholder="Contoh: 12345678">
     <p class="hint">ID ini dipakai otomatis setiap kamu menekan Cek Member saat check-in. Tiap canvasser mengisi ID-nya sendiri; ID yang salah membuat hasil canvassing tercatat ke orang lain.</p>
     <button type="submit" id="btn-save-profil" class="btn btn-primary mt">Simpan ID canvasser</button>
+  </form>
+
+  <h3 class="mt">Ganti PIN login saya</h3>
+  <p class="hint">Pakai ini sesudah admin memberimu PIN sementara, atau kapan pun mau mengganti PIN. PIN baru berlaku untuk login berikutnya; sesi yang sedang terbuka tetap jalan.</p>
+  <form id="form-ganti-pin" novalidate>
+    <label for="profil-pin-baru">PIN baru (angka, 6–12 digit)</label>
+    <input id="profil-pin-baru" type="password" inputmode="numeric" autocomplete="new-password"
+           pattern="[0-9]*" maxlength="12" placeholder="PIN baru">
+    <label for="profil-pin-ulang">Ulangi PIN baru</label>
+    <input id="profil-pin-ulang" type="password" inputmode="numeric" autocomplete="new-password"
+           pattern="[0-9]*" maxlength="12" placeholder="Ulangi PIN baru">
+    <button type="submit" id="btn-ganti-pin" class="btn btn-primary mt">Ganti PIN saya</button>
   </form>
 </section>
 
@@ -1767,6 +1794,8 @@ async function openProfil() {
   $("#profil-nama").textContent = state.profile.nama || "—";
   $("#profil-wa").textContent = state.profile.wa || "—";
   $("#profil-canvasser-id").value = "";
+  $("#profil-pin-baru").value = "";
+  $("#profil-pin-ulang").value = "";
   profilMessage("", false);
   renderCanvasserIdState();
   openSheet("sheet-profil");
@@ -1827,6 +1856,44 @@ $("#form-profil").addEventListener("submit", async (e) => {
   } finally {
     btn.disabled = false;
     btn.textContent = "Simpan ID canvasser";
+  }
+});
+
+$("#form-ganti-pin").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pinBaru = $("#profil-pin-baru").value.trim();
+  const pinUlang = $("#profil-pin-ulang").value.trim();
+  const btn = $("#btn-ganti-pin");
+  profilMessage("", false);
+  if (!/^\d{6,12}$/.test(pinBaru)) {
+    profilMessage("PIN baru harus angka 6–12 digit.", true);
+    return;
+  }
+  if (pinBaru !== pinUlang) {
+    profilMessage("PIN baru dan ulangannya tidak sama. Cek lagi.", true);
+    return;
+  }
+  if (!window.confirm(
+      "Ganti PIN loginmu sekarang?\n\nLogin berikutnya wajib pakai PIN baru ini. " +
+      "Catat PIN barumu di tempat aman.")) {
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Mengganti…";
+  try {
+    const { error } = await state.sb.auth.updateUser({
+      password: pinPassword(pinBaru),
+    });
+    if (error) throw error;
+    $("#profil-pin-baru").value = "";
+    $("#profil-pin-ulang").value = "";
+    profilMessage("PIN loginmu sudah diganti. Login berikutnya pakai PIN baru ini.", false);
+    toast("PIN login diganti.");
+  } catch (err) {
+    profilMessage(friendlyError(err, "PIN gagal diganti. Cek sinyal lalu coba lagi."), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Ganti PIN saya";
   }
 });
 
@@ -2764,6 +2831,7 @@ $("#btn-filter").addEventListener("click", () => openSheet("sheet-filter"));
 $("#btn-legend").addEventListener("click", () => { renderLegend(); openSheet("sheet-legend"); });
 
 async function openAdmin() {
+  closeAdminReset();
   openSheet("sheet-admin");
   renderAdminLokasi();
   loadLiveLocations().then(renderAdminLokasi);
@@ -2795,8 +2863,13 @@ async function openAdmin() {
         <span class="name">${esc(p.nama)}</span><br>
         <span class="meta">WA ${esc(p.wa)}</span>
       </span>
+      <button type="button" class="btn btn-ghost" style="width:auto;min-height:48px"
+        data-reset-pin="${esc(p.id)}" data-reset-nama="${esc(p.nama)}" data-reset-wa="${esc(p.wa)}">Reset PIN</button>
     </div>`).join("")
     : '<div class="empty-state">Belum ada user aktif.</div>';
+  $$("#admin-active [data-reset-pin]").forEach((btn) =>
+    btn.addEventListener("click", () =>
+      openAdminReset(btn.dataset.resetPin, btn.dataset.resetNama, btn.dataset.resetWa)));
 
   $$("#admin-pending [data-approve]").forEach((btn) =>
     btn.addEventListener("click", async () => {
@@ -2820,6 +2893,91 @@ async function openAdmin() {
     }));
 }
 $("#btn-admin").addEventListener("click", openAdmin);
+
+/* ------------------------- reset PIN oleh admin ------------------------- */
+
+let adminResetTarget = null; // {id, nama, wa} anggota yang PIN-nya direset
+
+function adminResetMessage(msg, isError) {
+  const ok = $("#admin-reset-message");
+  const err = $("#admin-reset-error");
+  ok.classList.toggle("hidden", isError || !msg);
+  err.classList.toggle("hidden", !isError || !msg);
+  if (msg) (isError ? err : ok).textContent = msg;
+}
+
+function openAdminReset(id, nama, wa) {
+  adminResetTarget = { id, nama: nama || "", wa: wa || "" };
+  $("#admin-reset-target").textContent =
+    (nama || "anggota ini") + (wa ? " (WA " + wa + ")" : "");
+  $("#admin-reset-pin").value = "";
+  adminResetMessage("", false);
+  $("#admin-reset").classList.remove("hidden");
+  $("#admin-reset-pin").focus();
+}
+
+function closeAdminReset() {
+  adminResetTarget = null;
+  $("#admin-reset-pin").value = "";
+  adminResetMessage("", false);
+  $("#admin-reset").classList.add("hidden");
+}
+
+$("#btn-admin-reset-batal").addEventListener("click", closeAdminReset);
+
+$("#btn-admin-reset-acak").addEventListener("click", () => {
+  // PIN acak 6 digit; tampil sebagai teks biasa di kolom supaya admin
+  // bisa membacanya untuk disampaikan ke anggota.
+  const pin = String(Math.floor(100000 + Math.random() * 900000));
+  const input = $("#admin-reset-pin");
+  input.type = "text";
+  input.value = pin;
+  adminResetMessage("PIN acak dibuat. Tekan Tetapkan PIN baru untuk mengaktifkannya.", false);
+});
+
+$("#btn-admin-reset-kirim").addEventListener("click", async () => {
+  if (!adminResetTarget) return;
+  const pin = $("#admin-reset-pin").value.trim();
+  if (!/^\d{6,12}$/.test(pin)) {
+    adminResetMessage("PIN baru harus angka 6–12 digit.", true);
+    return;
+  }
+  const diriSendiri = state.user && adminResetTarget.id === state.user.id;
+  const peringatan = diriSendiri
+    ? "Ini PIN akunmu sendiri. Sesudah direset, login berikutnya wajib pakai PIN baru ini. Lanjut?"
+    : "Tetapkan PIN baru sementara untuk " + (adminResetTarget.nama || "anggota ini") +
+      "?\n\nPIN lamanya langsung tidak berlaku. Sampaikan PIN baru ini ke anggota lewat jalur pribadi.";
+  if (!window.confirm(peringatan)) return;
+
+  const btn = $("#btn-admin-reset-kirim");
+  btn.disabled = true;
+  btn.textContent = "Menetapkan…";
+  adminResetMessage("", false);
+  try {
+    const { data, error } = await state.sb.functions.invoke("admin-reset-pin", {
+      body: { targetUserId: adminResetTarget.id, newPin: pin },
+    });
+    if (error || !data || data.ok !== true) {
+      const backendError = await memberErrorMessage(data, error);
+      throw new Error(backendError && backendError.message
+        ? backendError.message
+        : "Reset PIN gagal. Cek sinyal lalu coba lagi.");
+    }
+    // PIN ditampilkan sekali di layar admin yang menetapkannya sendiri
+    // supaya bisa disampaikan; tidak disimpan di mana pun.
+    adminResetMessage(
+      "PIN baru sementara untuk " + (data.nama || adminResetTarget.nama) +
+      " sudah aktif: " + pin +
+      ". Sampaikan lewat jalur pribadi dan minta dia menggantinya di tab Profil sesudah login.",
+      false);
+    toast("PIN anggota direset.");
+  } catch (err) {
+    adminResetMessage(err && err.message ? err.message : "Reset PIN gagal.", true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Tetapkan PIN baru";
+  }
+});
 
 /* ------------------------- realtime ------------------------- */
 
