@@ -2036,6 +2036,15 @@ function regDefaultValue(f, current, hasSaved) {
   const hay = normalizeRegText([f.name, f.id, f.label, f.placeholder].join(" "));
   if (f.type === "select") {
     const options = Array.isArray(f.options) ? f.options : [];
+    // Eksplorasi web Lotte asli 2026-12-27: value option sama persis
+    // dengan labelnya. Bila options jenis usaha belum termuat (kolom
+    // teks manual), default teks label persis itu aman dikirim dan
+    // tetap bisa diubah; bila options termuat, teks ini cocok option.
+    if (regFieldRole(f) === "jenis_usaha" &&
+        !regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)") &&
+        !String(current || "").trim()) {
+      return "WARUNG/KIOS/ROMBONG (Small)";
+    }
     if (!options.length) return current;
     const warung = regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)");
     if (warung) return warung.value;
@@ -2345,6 +2354,31 @@ function matchWilayahOption(options, candidates) {
 function selectOptionsOf(el) {
   return [...el.options].map((o) => ({ value: o.value, label: o.textContent }));
 }
+/* Format label Lotte terverifikasi dari web aslinya 2026-12-27:
+   value option = label persis, wilayah HURUF BESAR (JAWA BARAT,
+   BEKASI, PONDOK MELATI, JATI RAHAYU). Kota dan kabupaten adalah
+   pilihan terpisah (KOTA BEKASI vs BEKASI), jadi awalan KOTA hanya
+   dipertahankan bila GPS memang menyebut kota; awalan Kabupaten
+   dibuang mengikuti label Lotte. Pemetaan ejaan hanya tiga nama
+   kelurahan Pondok Melati yang terbukti dua kata di Lotte. */
+const LOTTE_WILAYAH_EJAAN = {
+  JATIRAHAYU: "JATI RAHAYU",
+  JATIMELATI: "JATI MELATI",
+  JATIWARNA: "JATI WARNA"
+};
+function formatLotteManualWilayah(level, nama) {
+  let s = String(nama || "").replace(/[.,]/g, " ")
+    .replace(/\s+/g, " ").trim().toUpperCase();
+  if (!s) return "";
+  if (level === "kota") {
+    s = s.replace(/^(KABUPATEN|KAB)\s+/, "");
+    return s;
+  }
+  if (level === "kecamatan" || level === "kelurahan") {
+    return LOTTE_WILAYAH_EJAAN[s.replace(/\s+/g, "")] || s;
+  }
+  return s;
+}
 /* Detail Alamat mengikuti alamat terdekat titik koordinat, seperti
    yang Bian salin dari Google Maps: jalan + nomor + kelurahan.
    RT/RW tidak dikarang bila Nominatim tidak menyediakannya. */
@@ -2424,10 +2458,18 @@ async function alamatOtomatisDariGps() {
     }
     if (el.tagName !== "SELECT") {
       // Options gagal/tidak ada: isi nama wilayah dari GPS sebagai
-      // teks manual dan lanjut ke level bawah, jangan berhenti
-      // meninggalkan dropdown terkunci.
-      const nama = candidates.find(Boolean);
-      if (nama && !el.value) { el.value = nama; cocok++; }
+      // teks manual format label Lotte dan lanjut ke level bawah,
+      // jangan berhenti meninggalkan dropdown terkunci. Isian
+      // manual yang sudah ada tidak ditimpa. Kandidat yang sama
+      // persis dengan level di atasnya dilewati bila ada alternatif
+      // (suburb Nominatim bisa muncul di dua level).
+      const idx = steps.findIndex((x) => x[0] === level);
+      const parentEl = idx > 0 ? regElByLevel(steps[idx - 1][0]) : null;
+      const parentVal = parentEl ? String(parentEl.value || "").trim().toUpperCase() : "";
+      const formatted = candidates.filter(Boolean)
+        .map((c) => formatLotteManualWilayah(level, c)).filter(Boolean);
+      const nama = formatted.find((c) => c !== parentVal) || formatted[0];
+      if (nama && !el.value.trim()) { el.value = nama; cocok++; }
       el.disabled = false;
       continue;
     }
@@ -2481,6 +2523,16 @@ function regUsahaToText(el) {
    backend perlu mendukung level generik ini (endpoint AJAX usaha
    terdeteksi dari HTML lanjutan). Bila backend belum mendukung/
    gagal, kolom jadi teks bebas agar user tidak terkunci. */
+function ensureUsahaManualDefault(saved) {
+  const manual = regElByRole("jenis_usaha");
+  if (!manual) return;
+  manual.disabled = false;
+  // Value option Lotte = label persis, jadi teks default ini setara
+  // memilih option-nya. Isian manual/saved tidak ditimpa.
+  if (saved === undefined && !manual.value.trim()) {
+    manual.value = "WARUNG/KIOS/ROMBONG (Small)";
+  }
+}
 async function loadUsahaOptions(parentValue) {
   const snap = state.memberSnapshot;
   const target = regElByRole("jenis_usaha");
@@ -2499,8 +2551,7 @@ async function loadUsahaOptions(parentValue) {
         !data.options.length) {
       await memberErrorMessage(data, error);
       if (target.tagName === "SELECT") regUsahaToText(target);
-      const manual = regElByRole("jenis_usaha");
-      if (manual) manual.disabled = false;
+      ensureUsahaManualDefault(saved);
       setRegAddressStatus("Pilihan jenis usaha belum bisa dimuat otomatis. " +
         "Tulis jenis usahanya manual.");
       return null;
@@ -2518,8 +2569,7 @@ async function loadUsahaOptions(parentValue) {
   } catch (err) {
     if (seq !== state.regUsahaSeq) return null;
     if (target.tagName === "SELECT") regUsahaToText(target);
-    const manual = regElByRole("jenis_usaha");
-    if (manual) manual.disabled = false;
+    ensureUsahaManualDefault(saved);
     setRegAddressStatus("Pilihan jenis usaha gagal dimuat. Tulis jenis usahanya manual.");
     return null;
   } finally {
