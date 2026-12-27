@@ -1699,7 +1699,7 @@ export async function handleRequest(req: Request): Promise<Response> {
         ok: false,
         error: {
           code: "RATE_LIMITED",
-          message: "Terlalu sering cek member. Tunggu sebentar lalu coba lagi.",
+          message: "Terlalu sering cek member. Tunggu sekitar semenit lalu coba lagi.",
           retryAfterSeconds: retry,
         },
       }, { "Retry-After": String(retry) });
