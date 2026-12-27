@@ -349,6 +349,11 @@
   .member-result strong{display:block;font-size:16px;margin-bottom:2px}
   .member-result .kv{margin:8px 0 0;grid-template-columns:96px 1fr}
   .member-result .kv dt{color:inherit;opacity:.75}
+  .reg-form{margin-top:12px;text-align:left}
+  .reg-field{margin-bottom:12px}
+  .reg-field label{display:block;font-weight:700;margin-bottom:6px}
+  .reg-field input,.reg-field select,.reg-field textarea{width:100%}
+  .reg-field input[type="checkbox"]{width:26px;height:26px;accent-color:var(--brand)}
   .profile-id-current{
     background:#eef2f6;border-radius:12px;padding:12px 14px;line-height:1.5;margin-bottom:6px;
   }
@@ -798,6 +803,7 @@ const state = {
   memberBusy: false,   // Cek Member sedang jalan: cegah klik dobel
   memberResult: null,  // hasil cek member check-in yang sedang dibuka
   memberSnapshot: null, // {phone,email} persis saat Cek Member ditekan
+  registerFields: {},   // isian form daftar tahap sebelumnya (tanpa OTP/password)
   jalanAutoSeq: 0,     // penanda request nama jalan terakhir (abaikan respons basi)
   jalanCache: new Map() // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
 };
@@ -1071,6 +1077,7 @@ async function doLogout() {
   state.canvasserIdLoaded = false;
   state.memberResult = null;
   state.memberSnapshot = null;
+  state.registerFields = {};
   state.profiles.clear();
   state.markers.clear();
   state.tokoCache.clear();
@@ -1886,6 +1893,163 @@ function openLanjutDaftarLotte() {
   form.remove();
 }
 
+// Form daftar langsung: field dinamis dari registrationForm backend
+// (hasil parse form lanjutan Lotte). Field readonly (nomor/email/ID)
+// tidak dirender ulang. Select tanpa options (alamat AJAX Lotte)
+// dirender input teks bebas.
+function isSensitiveRegField(f) {
+  return f.type === "password" || /otp|password|kata.?sandi|pin/i.test(f.name + " " + f.label);
+}
+function registrationFormHtml(data) {
+  const rf = data.registrationForm;
+  if (!rf || !Array.isArray(rf.fields)) return "";
+  const fillable = rf.fields.filter((f) => !f.readonly);
+  if (!fillable.length) return "";
+  let html = '<div class="reg-form">';
+  for (const f of fillable) {
+    const id = "reg-" + f.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const saved = state.registerFields[f.name];
+    const val = saved !== undefined ? saved : (f.value || "");
+    const req = f.required ? ' <span aria-hidden="true">*</span>' : "";
+    html += '<div class="reg-field"><label for="' + id + '">' + esc(f.label) + req + "</label>";
+    if (f.type === "select" && Array.isArray(f.options) && f.options.length) {
+      html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' +
+        (f.required ? " required" : "") + ">";
+      for (const o of f.options) {
+        html += '<option value="' + esc(o.value) + '"' +
+          (String(o.value) === String(val) ? " selected" : "") + ">" +
+          esc(o.label || o.value) + "</option>";
+      }
+      html += "</select>";
+    } else if (f.type === "textarea") {
+      html += '<textarea id="' + id + '" data-reg-name="' + esc(f.name) + '" rows="2"' +
+        (f.required ? " required" : "") + ">" + esc(val) + "</textarea>";
+    } else if (f.type === "checkbox") {
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) +
+        '" type="checkbox" value="' + esc(f.value || "on") + '"' +
+        (val ? " checked" : "") + ">";
+    } else {
+      const type = ["date", "email", "tel", "number", "password"].includes(f.type)
+        ? f.type : "text";
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) +
+        '" type="' + type + '" value="' + esc(isSensitiveRegField(f) ? "" : val) + '"' +
+        (f.required ? " required" : "") + ' autocomplete="off">';
+      if (f.optionsMissing) {
+        html += '<p class="hint">Pilihan wilayah ini biasanya dimuat otomatis di situs Lotte; ' +
+          "tulis nama wilayahnya di sini.</p>";
+      }
+    }
+    html += "</div>";
+  }
+  html += '<button type="button" id="btn-daftar-member" class="btn btn-primary mt" ' +
+    'style="width:100%;min-height:52px">Daftarkan Member</button></div>';
+  return html;
+}
+function collectRegistrationFields() {
+  const fields = {};
+  $$("#member-result [data-reg-name]").forEach((el) => {
+    if (el.type === "checkbox") {
+      if (el.checked) fields[el.dataset.regName] = el.value || "on";
+    } else {
+      fields[el.dataset.regName] = el.value.trim();
+    }
+  });
+  return fields;
+}
+function wireRegistrationForm(data) {
+  const btn = $("#btn-daftar-member");
+  if (btn) btn.addEventListener("click", () => handleDaftarMember(data));
+  const btnLanjut = $("#btn-lanjut-daftar");
+  if (btnLanjut) btnLanjut.addEventListener("click", openLanjutDaftarLotte);
+}
+function showRegistrationStep(data, heading) {
+  const bisaTab = !!(data.continueRegistration && state.canvasserId);
+  showMemberResult(data.status === "register_error" ? "err" : "warn",
+    "<strong>" + esc(heading) + "</strong>" +
+    esc(data.message || "") +
+    registrationFormHtml(data) +
+    (bisaTab
+      ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-ghost mt" style="width:100%">Cadangan: daftar di tab Lotte</button>'
+      : ""));
+  wireRegistrationForm(data);
+}
+async function handleDaftarMember(data) {
+  if (state.memberBusy) return;
+  const snap = state.memberSnapshot;
+  if (!snap) { toast("Cek Member lagi dulu sebelum daftar.", true); return; }
+  const rf = data.registrationForm;
+  const current = collectRegistrationFields();
+  // Validasi required lokal sebelum invoke.
+  const missing = (rf?.fields || []).filter((f) =>
+    !f.readonly && f.required && !String(current[f.name] ?? "").trim());
+  if (missing.length) {
+    toast("Isi dulu: " + missing.map((f) => f.label).join(", "), true);
+    const first = document.querySelector(
+      '#member-result [data-reg-name="' + CSS.escape(missing[0].name) + '"]');
+    if (first) first.focus();
+    return;
+  }
+  // Gabungkan tahap sebelumnya; field sensitif (OTP/password) hanya
+  // ikut payload submit ini, tidak disimpan di state.
+  const merged = { ...state.registerFields, ...current };
+  for (const f of rf?.fields || []) {
+    if (!isSensitiveRegField(f) && current[f.name] !== undefined) {
+      state.registerFields[f.name] = current[f.name];
+    }
+  }
+  state.memberBusy = true;
+  const btn = $("#btn-daftar-member");
+  if (btn) { btn.disabled = true; btn.textContent = "Mendaftarkan ke LottemartPoint…"; }
+  $$("#member-result [data-reg-name]").forEach((el) => { el.disabled = true; });
+  try {
+    const { data: res, error } = await state.sb.functions.invoke("cek-member-lotte", {
+      body: { mode: "register", phone: snap.phone, email: snap.email, consent: true, fields: merged }
+    });
+    if (error || !res || res.ok !== true) {
+      const err = await memberErrorMessage(res, error);
+      showRegistrationStep(
+        { ...data, status: "register_error", message: err.message },
+        "Pendaftaran gagal");
+      return;
+    }
+    state.memberResult = res;
+    if (res.status === "registered") {
+      setHasil("new_member");
+      state.registerFields = {};
+      if (!$("#ci-nama").value.trim() && res.custName) $("#ci-nama").value = res.custName;
+      showMemberResult("ok",
+        "<strong>✅ Member baru terdaftar</strong>" +
+        esc(res.message || "") +
+        '<dl class="kv">' +
+        "<dt>Cust Name</dt><dd>" + esc(res.custName || "—") + "</dd>" +
+        "<dt>Cust No.</dt><dd>" + esc(res.custNo || "—") + "</dd>" +
+        (res.level ? "<dt>Level</dt><dd>" + esc(res.level) + "</dd>" : "") +
+        "</dl>Hasil kunjungan <strong style=\"display:inline\">New Member</strong>. " +
+        "Biz. Name mengikuti Cust Name kecuali kamu menulis sendiri di laporan.");
+    } else if (res.status === "next_step") {
+      showRegistrationStep(res, "Satu tahap lagi");
+    } else if (res.status === "register_error") {
+      showRegistrationStep(
+        res.registrationForm ? res : { ...data, ...res, registrationForm: data.registrationForm },
+        "Pendaftaran belum diterima");
+    } else {
+      showMemberResult("err",
+        "<strong>Hasil pendaftaran tidak dikenali</strong>" + esc(res.message || "") +
+        (res.continueRegistration && state.canvasserId
+          ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-primary mt" style="width:100%">Cadangan: daftar di tab Lotte</button>'
+          : ""));
+      wireRegistrationForm(res);
+    }
+  } catch (err) {
+    const e2 = await memberErrorMessage(null, err);
+    showRegistrationStep(
+      { ...data, status: "register_error", message: e2.message },
+      "Pendaftaran gagal");
+  } finally {
+    state.memberBusy = false;
+  }
+}
+
 async function handleCekMember() {
   if (state.memberBusy) return;
   const phone = $("#ci-member-phone").value.trim();
@@ -1911,6 +2075,7 @@ async function handleCekMember() {
 
   state.memberBusy = true;
   state.memberResult = null;
+  state.registerFields = {};
   state.memberSnapshot = { phone, email };
   btn.disabled = true;
   btn.textContent = "Mengecek ke LottemartPoint…";
@@ -1960,18 +2125,20 @@ async function handleCekMember() {
     } else if (data.status === "unregistered") {
       setHasil("new_member");
       if (!$("#ci-telepon").value.trim()) $("#ci-telepon").value = phone;
-      const bisaLanjut = !!(data.continueRegistration && state.canvasserId);
-      showMemberResult("warn",
-        "<strong>Nomor belum terdaftar</strong>" +
-        esc(data.message || "Nomor ini belum menjadi member LottemartPoint.") +
-        "<br>Hasil kunjungan diatur ke <strong style=\"display:inline\">New Member</strong> " +
-        "(ubah ke Refuse bila customer menolak)." +
-        (bisaLanjut
-          ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-primary mt" style="width:100%;min-height:52px">Lanjut daftar di Lotte</button>' +
-            "<br>Halaman Register New Member terbuka di tab baru dengan nomor, email, dan ID canvasser sudah terisi. Selesaikan nama, tanggal lahir, dan alamat di sana."
-          : "<br>Tombol lanjut daftar belum tersedia: data pendaftaran dari backend atau ID canvasser di tab Profil belum lengkap."));
-      const btnLanjut = $("#btn-lanjut-daftar");
-      if (btnLanjut) btnLanjut.addEventListener("click", openLanjutDaftarLotte);
+      if (data.registrationForm) {
+        showRegistrationStep(data, "Nomor belum terdaftar — daftar langsung");
+      } else {
+        const bisaLanjut = !!(data.continueRegistration && state.canvasserId);
+        showMemberResult("warn",
+          "<strong>Nomor belum terdaftar</strong>" +
+          esc(data.message || "Nomor ini belum menjadi member LottemartPoint.") +
+          "<br>Hasil kunjungan diatur ke <strong style=\"display:inline\">New Member</strong> " +
+          "(ubah ke Refuse bila customer menolak)." +
+          (bisaLanjut
+            ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-primary mt" style="width:100%;min-height:52px">Lanjut daftar di Lotte</button>'
+            : "<br>Tombol lanjut daftar belum tersedia."));
+        wireRegistrationForm(data);
+      }
     } else {
       showMemberResult("err",
         "<strong>Hasil tidak dikenali</strong>Backend menjawab status yang tidak dikenal. Coba lagi, atau cek manual di LottemartPoint.");
@@ -2126,6 +2293,7 @@ function resetCheckinForm() {
   $("#member-result").innerHTML = "";
   state.memberResult = null;
   state.memberSnapshot = null;
+  state.registerFields = {};
   renderCanvasserIdState();
   state.fotoBlob = null;
   setHasil("dikunjungi");
