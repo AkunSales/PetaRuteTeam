@@ -510,6 +510,7 @@ function buildRegisterDiagnostics(form, body, httpStatus, responseHtml) {
 }
 function buildRegistrationBody(form, fields) {
   const body = new URLSearchParams;
+  const withPhonePrefix = (name, value) => name === "cell_phone" && value.startsWith("8") ? "0" + value : value;
   for (const f of form.fields) {
     if (!f.name || f.disabled)
       continue;
@@ -518,7 +519,7 @@ function buildRegistrationBody(form, fields) {
       continue;
     }
     if (f.readonly) {
-      body.set(f.name, fields[f.name] !== undefined ? normalizeRegistrationValue(f, fields[f.name]) : f.value);
+      body.set(f.name, withPhonePrefix(f.name, fields[f.name] !== undefined ? normalizeRegistrationValue(f, fields[f.name]) : f.value));
       continue;
     }
     if (NON_FILLABLE.includes(f.type))
@@ -532,13 +533,13 @@ function buildRegistrationBody(form, fields) {
       continue;
     }
     if (fields[f.name] !== undefined) {
-      body.set(f.name, normalizeRegistrationValue(f, fields[f.name]));
+      body.set(f.name, withPhonePrefix(f.name, normalizeRegistrationValue(f, fields[f.name])));
     } else if (f.type === "select") {
       const selected = f.options.find((o) => o.selected) ?? f.options[0];
       if (selected)
         body.set(f.name, selected.value);
     } else if (f.value) {
-      body.set(f.name, normalizeRegistrationValue(f, f.value));
+      body.set(f.name, withPhonePrefix(f.name, normalizeRegistrationValue(f, f.value)));
     }
   }
   const submit = form.fields.find((f) => f.type === "submit" && f.name && !f.disabled);
