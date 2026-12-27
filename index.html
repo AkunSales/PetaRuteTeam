@@ -2064,36 +2064,57 @@ function regOptionByLabel(options, target) {
   const wanted = normalizeRegText(target);
   return options.find((o) => normalizeRegText(o.label || o.value) === wanted) || null;
 }
-/* Default sesuai cara Bian mengisi di Lotte: Akun Bisnis = Ya,
-   Retailers, WARUNG/KIOS/ROMBONG (Small), Nama Usaha dari nama
-   toko check-in, NPWP = 00. Hanya memilih dari options yang benar-
-   benar tersedia (tidak menebak value AJAX yang masih kosong),
-   tidak menimpa isian manual tersimpan, dan semua tetap bisa diubah. */
+/* Value asli option usaha Lotte (HTML 2026-12-27): bisnis Ya="1",
+   type1 Retailers="20" (Trader 10, Horeka 30, Service 40,
+   KK/TMUK 60), type22 WARUNG/KIOS/ROMBONG (Small)="407" dari
+   /survey/showbiz?biz=20. Default mengirim KODE itu walau dropdown
+   belum termuat; label yang tampil tetap manusiawi. Label lama
+   (tersimpan dari versi sebelumnya) dipetakan ke kode. */
+const REG_USAHA_DEFAULTS = {
+  akun_bisnis: { value: "1", label: "Ya" },
+  tipe_bisnis: { value: "20", label: "Retailers" },
+  jenis_usaha: { value: "407", label: "WARUNG/KIOS/ROMBONG (Small)" }
+};
+const REG_TYPE1_CODES = { TRADER: "10", RETAILERS: "20", HOREKA: "30",
+  SERVICE: "40", "KK TMUK": "60" };
+function regUsahaCode(role, value) {
+  const v = String(value ?? "").trim();
+  if (!v) return v;
+  if (role === "akun_bisnis" && /^(ya|yes)$/i.test(v)) return "1";
+  if (role === "tipe_bisnis" && REG_TYPE1_CODES[normalizeRegText(v)]) {
+    return REG_TYPE1_CODES[normalizeRegText(v)];
+  }
+  if (role === "jenis_usaha" &&
+      normalizeRegText(v) === normalizeRegText(REG_USAHA_DEFAULTS.jenis_usaha.label)) {
+    return "407";
+  }
+  return v;
+}
+/* Default sesuai cara Bian mengisi di Lotte: Akun Bisnis = Ya (1),
+   Retailers (20), WARUNG/KIOS/ROMBONG (Small) (407), Nama Usaha
+   dari nama toko check-in, NPWP = 00. Bila options termuat, value
+   option aslinya yang dipakai; bila belum, kode default di atas.
+   Isian manual tersimpan tidak ditimpa (selain label lama -> kode),
+   dan semua tetap bisa diubah. */
 function regDefaultValue(f, current, hasSaved) {
+  const role = regFieldRole(f);
+  if (role && REG_USAHA_DEFAULTS[role]) {
+    const mapped = regUsahaCode(role, current);
+    if (hasSaved && mapped) return mapped;
+    if (f.type === "select") {
+      const options = Array.isArray(f.options) ? f.options : [];
+      const hit = regOptionByLabel(options, REG_USAHA_DEFAULTS[role].label);
+      if (hit) return hit.value;
+    }
+    if (!String(current || "").trim() ||
+        mapped === REG_USAHA_DEFAULTS[role].value) {
+      return REG_USAHA_DEFAULTS[role].value;
+    }
+    return mapped;
+  }
   if (hasSaved) return current;
   const hay = normalizeRegText([f.name, f.id, f.label, f.placeholder].join(" "));
-  if (f.type === "select") {
-    const options = Array.isArray(f.options) ? f.options : [];
-    // Eksplorasi web Lotte asli 2026-12-27: value option sama persis
-    // dengan labelnya. Bila options jenis usaha belum termuat (kolom
-    // teks manual), default teks label persis itu aman dikirim dan
-    // tetap bisa diubah; bila options termuat, teks ini cocok option.
-    if (regFieldRole(f) === "jenis_usaha" &&
-        !regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)") &&
-        !String(current || "").trim()) {
-      return "WARUNG/KIOS/ROMBONG (Small)";
-    }
-    if (!options.length) return current;
-    const warung = regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)");
-    if (warung) return warung.value;
-    const retailers = regOptionByLabel(options, "Retailers");
-    if (retailers) return retailers.value;
-    if (/AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) {
-      const ya = regOptionByLabel(options, "Ya") || regOptionByLabel(options, "Yes");
-      if (ya) return ya.value;
-    }
-    return current;
-  }
+  if (f.type === "select") return current;
   if (String(current || "").trim()) return current;
   if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) {
     const namaToko = $("#ci-nama") ? $("#ci-nama").value.trim() : "";
@@ -2110,7 +2131,7 @@ function regFieldRole(f) {
       regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)")) return "jenis_usaha";
   if (name === "TYPE1" || /TIPE BISNIS|TYPE BISNIS/.test(hay) ||
       regOptionByLabel(options, "Retailers")) return "tipe_bisnis";
-  if (/AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) return "akun_bisnis";
+  if (name === "BISNIS" || /AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) return "akun_bisnis";
   if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) return "nama_usaha";
   if (/\bNPWP\b|TAX ID/.test(hay)) return "npwp";
   return null;
@@ -2212,25 +2233,30 @@ function registrationFormHtml(data) {
     }
     const emptyCascade = f.type === "select" &&
       (!Array.isArray(f.options) || f.options.length <= 1) &&
-      (["kota", "kecamatan", "kelurahan", "kode_pos"].includes(level) ||
-       role === "jenis_usaha");
+      ["kota", "kecamatan", "kelurahan", "kode_pos"].includes(level);
     if (emptyCascade) {
       // Dropdown 1 pilihan (hanya placeholder) mengunci isian manual
       // (bukti lapangan 2026-12-27). Render teks bebas sejak awal;
       // bila options AJAX berhasil dimuat, kolom diganti dropdown.
-      const ph = role === "jenis_usaha" ? "Tulis jenis usaha"
-        : "Tulis nama " + (REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase();
+      const ph = "Tulis nama " + (REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase();
       html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         ' type="text" value="' + esc(val) + '" placeholder="' + esc(ph) + '"' +
         (level === "kode_pos" ? ' inputmode="numeric"' : "") +
         (f.required ? " required" : "") + ' autocomplete="off">';
       html += '<p class="hint" data-reg-hint="' + esc(f.name) + '">' +
-        (role === "jenis_usaha"
-          ? "Pilihan jenis usaha dimuat otomatis; bisa juga ditulis manual."
-          : "Pilihan " + esc((REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase()) +
-            " dimuat otomatis; bisa juga ditulis manual.") + "</p>";
+        "Pilihan " + esc((REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase()) +
+            " dimuat otomatis; bisa juga ditulis manual." + "</p>";
     } else if (f.type === "select") {
-      const options = Array.isArray(f.options) ? f.options : [];
+      let options = Array.isArray(f.options) ? f.options : [];
+      // Dropdown usaha belum termuat: tampilkan label manusiawi
+      // dengan value kode asli Lotte (1/20/407), bukan teks label
+      // yang ditolak server Lotte.
+      if (role && REG_USAHA_DEFAULTS[role] &&
+          !options.some((o) => String(o.value) === REG_USAHA_DEFAULTS[role].value)) {
+        options = [{ value: "", label: "Pilih " + (REG_ROLE_LABELS[role] || "") },
+          REG_USAHA_DEFAULTS[role],
+          ...options.filter((o) => o.value)];
+      }
       html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         (f.required ? " required" : "") + ">";
       if (!options.length) {
@@ -2294,7 +2320,9 @@ function collectRegistrationFields() {
     if (el.type === "checkbox") {
       if (el.checked) fields[el.dataset.regName] = el.value || "on";
     } else {
-      fields[el.dataset.regName] = el.value.trim();
+      fields[el.dataset.regName] = el.dataset.regRole
+        ? regUsahaCode(el.dataset.regRole, el.value)
+        : el.value.trim();
     }
   });
   // Tanggal lahir: gabungkan tiga dropdown jadi ISO YYYY-MM-DD
@@ -2388,6 +2416,8 @@ function regToSelect(el, options, placeholder) {
   fillRegSelect(select, options, placeholder);
   if (typed) {
     const hit = options.find((o) => String(o.value) === typed) ||
+      options.find((o) => String(o.value) ===
+        regUsahaCode(el.dataset.regRole, typed)) ||
       regOptionByLabel(options, typed);
     if (hit) select.value = hit.value;
   }
@@ -2663,20 +2693,6 @@ async function alamatOtomatisDariGps() {
 function regElByRole(role) {
   return document.querySelector('#member-result [data-reg-role="' + role + '"]');
 }
-function regUsahaToText(el) {
-  const input = document.createElement("input");
-  input.type = "text";
-  input.id = el.id;
-  input.dataset.regName = el.dataset.regName;
-  input.dataset.regRole = "jenis_usaha";
-  input.autocomplete = "off";
-  input.placeholder = "Tulis jenis usaha";
-  input.value = el.value || "";
-  input.disabled = false;
-  if (el.required) input.required = true;
-  el.replaceWith(input);
-  return input;
-}
 /* Cascading usaha type1 -> type22. Options type22 dimuat AJAX Lotte
    sesudah type1 dipilih (bukti lapangan: hanya 'Pilih Usaha').
    Frontend memanggil backend mode address_options level 'usaha';
@@ -2684,13 +2700,24 @@ function regUsahaToText(el) {
    terdeteksi dari HTML lanjutan). Bila backend belum mendukung/
    gagal, kolom jadi teks bebas agar user tidak terkunci. */
 function ensureUsahaManualDefault(saved) {
-  const manual = regElByRole("jenis_usaha");
-  if (!manual) return;
-  manual.disabled = false;
-  // Value option Lotte = label persis, jadi teks default ini setara
-  // memilih option-nya. Isian manual/saved tidak ditimpa.
-  if (saved === undefined && !manual.value.trim()) {
-    manual.value = "WARUNG/KIOS/ROMBONG (Small)";
+  const el = regElByRole("jenis_usaha");
+  if (!el) return;
+  el.disabled = false;
+  // Options AJAX gagal: pertahankan dropdown default berkode 407
+  // berlabel WARUNG/KIOS/ROMBONG (Small) agar yang terkirim kode
+  // asli Lotte, bukan teks label. Isian tersimpan tidak ditimpa.
+  if (el.tagName === "SELECT") {
+    if (![...el.options].some((o) => o.value === "407")) {
+      const opt = document.createElement("option");
+      opt.value = "407";
+      opt.textContent = REG_USAHA_DEFAULTS.jenis_usaha.label;
+      el.appendChild(opt);
+    }
+    const wanted = saved !== undefined ? regUsahaCode("jenis_usaha", saved) : "407";
+    if ([...el.options].some((o) => o.value === wanted)) el.value = wanted;
+    else if (!el.value) el.value = "407";
+  } else if (saved === undefined && !el.value.trim()) {
+    el.value = REG_USAHA_DEFAULTS.jenis_usaha.label;
   }
 }
 async function loadUsahaOptions(parentValue) {
@@ -2699,6 +2726,7 @@ async function loadUsahaOptions(parentValue) {
   if (!snap || !target || !parentValue) return null;
   const seq = ++state.regUsahaSeq;
   const saved = state.registerFields[target.dataset.regName];
+  parentValue = regUsahaCode("tipe_bisnis", parentValue);
   target.disabled = true;
   setRegAddressStatus("Memuat pilihan jenis usaha…");
   try {
@@ -2711,7 +2739,6 @@ async function loadUsahaOptions(parentValue) {
     if (error || !data || data.ok !== true || !Array.isArray(data.options) ||
         !data.options.length) {
       await memberErrorMessage(data, error);
-      if (target.tagName === "SELECT") regUsahaToText(target);
       ensureUsahaManualDefault(saved);
       setRegAddressStatus("Pilihan jenis usaha belum bisa dimuat otomatis. " +
         "Tulis jenis usahanya manual.");
@@ -2719,8 +2746,9 @@ async function loadUsahaOptions(parentValue) {
     }
     const select = regToSelect(regElByRole("jenis_usaha") || target,
       data.options, "Pilih Usaha");
-    if (saved !== undefined && data.options.some((o) => String(o.value) === String(saved))) {
-      select.value = saved;
+    const savedCode = saved !== undefined ? regUsahaCode("jenis_usaha", saved) : undefined;
+    if (savedCode !== undefined && data.options.some((o) => String(o.value) === String(savedCode))) {
+      select.value = savedCode;
     } else if (!select.value) {
       const warung = regOptionByLabel(data.options, "WARUNG/KIOS/ROMBONG (Small)");
       if (warung) select.value = warung.value;
@@ -2729,7 +2757,6 @@ async function loadUsahaOptions(parentValue) {
     return data.options;
   } catch (err) {
     if (seq !== state.regUsahaSeq) return null;
-    if (target.tagName === "SELECT") regUsahaToText(target);
     ensureUsahaManualDefault(saved);
     setRegAddressStatus("Pilihan jenis usaha gagal dimuat. Tulis jenis usahanya manual.");
     return null;

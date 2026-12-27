@@ -50,11 +50,11 @@ function validateCanvasserId(raw) {
   return id;
 }
 function maskPhone(phone62) {
-  return "+62\u2022\u2022\u2022\u2022\u2022\u2022" + phone62.slice(-4);
+  return "+62••••••" + phone62.slice(-4);
 }
 function maskEmail(email) {
   const domain = email.split("@")[1] ?? "";
-  return "\u2022\u2022\u2022@" + domain;
+  return "•••@" + domain;
 }
 function decodeEntities(s) {
   return s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
@@ -487,11 +487,28 @@ function buildRegistrationForm(form) {
   const submit = form.fields.find((f) => f.type === "submit");
   return { fields, submitLabel: submit ? fieldDisplayLabel(submit) || null : null };
 }
+var LOTTE_TYPE1_CODES = {
+  trader: "10",
+  retailers: "20",
+  horeka: "30",
+  service: "40",
+  "kk/tmuk": "60"
+};
 function normalizeRegistrationValue(f, value) {
   const hay = [f.name, f.id, f.label, f.placeholder].join(" ").toLowerCase();
+  const v = value.trim();
+  const name = f.name.toLowerCase();
+  if (name === "bisnis" && /^(ya|yes)$/i.test(v))
+    return "1";
+  if (name === "type1" && LOTTE_TYPE1_CODES[v.toLowerCase()]) {
+    return LOTTE_TYPE1_CODES[v.toLowerCase()];
+  }
+  if (name === "type22" && /^warung\/kios\/rombong\s*\(small\)$/i.test(v)) {
+    return "407";
+  }
   if (!/bday|birth|ulang\s*tahun|tanggal\s*lahir/.test(hay))
     return value;
-  const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m)
     return value;
   return m[2] + "/" + m[3] + "/" + m[1];
@@ -857,7 +874,9 @@ function parseAddressOptions(text) {
   }
   let data;
   try {
-    data = JSON.parse(trimmed);
+    data = JSON.parse(trimmed.replace(/^\uFEFF/, ""));
+    if (typeof data === "string")
+      return parseAddressOptions(data);
   } catch {
     return [];
   }
@@ -876,10 +895,26 @@ function parseAddressOptions(text) {
   for (const arr of arrays) {
     const out = [];
     for (const item of arr) {
+      if (typeof item === "string" || typeof item === "number") {
+        const t = String(item).trim();
+        if (t)
+          out.push({ value: t, label: t });
+        continue;
+      }
       if (item === null || typeof item !== "object")
         continue;
       const rec = item;
-      const value = rec.id ?? rec.value ?? rec.kode ?? rec.code ?? rec.val;
+      if (rec.cust_typ_cd !== undefined && rec.cust_typ_nm !== undefined) {
+        out.push({ value: String(rec.cust_typ_cd), label: String(rec.cust_typ_nm) });
+        continue;
+      }
+      const wilayah = rec.kota ?? rec.kec ?? rec.kel ?? rec.kode ?? rec.prov ?? rec.provinsi ?? rec.kecamatan ?? rec.kelurahan;
+      if (wilayah !== undefined && String(wilayah).trim()) {
+        const t = String(wilayah).trim();
+        out.push({ value: t, label: t });
+        continue;
+      }
+      const value = rec.id ?? rec.value ?? rec.code ?? rec.val;
       const label = rec.name ?? rec.nama ?? rec.label ?? rec.text ?? rec.title;
       if (value !== undefined && label !== undefined) {
         out.push({ value: String(value), label: String(label) });
