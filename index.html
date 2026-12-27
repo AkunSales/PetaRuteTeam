@@ -835,6 +835,7 @@ const state = {
   jalanCache: new Map(), // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
   alamatCache: new Map(), // "lat,lng" dibulatkan -> address Nominatim (alamat daftar)
   regAddressSeq: 0,    // penanda cascading/GPS alamat terakhir (abaikan respons basi)
+  regUsahaSeq: 0,      // penanda cascading jenis usaha terakhir
   regAddressTouched: false // user sudah mengubah alamat manual: GPS jangan menimpa
 };
 
@@ -2013,6 +2014,60 @@ function addressAuditHtml(data) {
     "<p><strong>Endpoint AJAX terdeteksi:</strong></p><ul>" +
     (endpoints || "<li>belum terdeteksi</li>") + "</ul></details>";
 }
+function normalizeRegText(s) {
+  return String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function regOptionByLabel(options, target) {
+  const wanted = normalizeRegText(target);
+  return options.find((o) => normalizeRegText(o.label || o.value) === wanted) || null;
+}
+/* Default sesuai cara Bian mengisi di Lotte: Akun Bisnis = Ya,
+   Retailers, WARUNG/KIOS/ROMBONG (Small), Nama Usaha dari nama
+   toko check-in, NPWP = 00. Hanya memilih dari options yang benar-
+   benar tersedia (tidak menebak value AJAX yang masih kosong),
+   tidak menimpa isian manual tersimpan, dan semua tetap bisa diubah. */
+function regDefaultValue(f, current, hasSaved) {
+  if (hasSaved) return current;
+  const hay = normalizeRegText([f.name, f.id, f.label, f.placeholder].join(" "));
+  if (f.type === "select") {
+    const options = Array.isArray(f.options) ? f.options : [];
+    if (!options.length) return current;
+    const warung = regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)");
+    if (warung) return warung.value;
+    const retailers = regOptionByLabel(options, "Retailers");
+    if (retailers) return retailers.value;
+    if (/AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) {
+      const ya = regOptionByLabel(options, "Ya") || regOptionByLabel(options, "Yes");
+      if (ya) return ya.value;
+    }
+    return current;
+  }
+  if (String(current || "").trim()) return current;
+  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) {
+    const namaToko = $("#ci-nama") ? $("#ci-nama").value.trim() : "";
+    if (namaToko) return namaToko;
+  }
+  if (/\bNPWP\b|TAX ID/.test(hay)) return "00";
+  return current;
+}
+function regFieldRole(f) {
+  const name = normalizeRegText(f.name);
+  const hay = normalizeRegText([f.name, f.id, f.label, f.placeholder].join(" "));
+  const options = Array.isArray(f.options) ? f.options : [];
+  if (name === "TYPE22" || /PILIH USAHA|JENIS USAHA/.test(hay) ||
+      regOptionByLabel(options, "WARUNG/KIOS/ROMBONG (Small)")) return "jenis_usaha";
+  if (name === "TYPE1" || /TIPE BISNIS|TYPE BISNIS/.test(hay) ||
+      regOptionByLabel(options, "Retailers")) return "tipe_bisnis";
+  if (/AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) return "akun_bisnis";
+  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) return "nama_usaha";
+  if (/\bNPWP\b|TAX ID/.test(hay)) return "npwp";
+  return null;
+}
+const REG_ROLE_LABELS = {
+  akun_bisnis: "Akun Bisnis?", tipe_bisnis: "Tipe Bisnis",
+  jenis_usaha: "Jenis Usaha", nama_usaha: "Nama Usaha", npwp: "NPWP"
+};
 function registrationFormHtml(data) {
   const rf = data.registrationForm;
   if (!rf || !Array.isArray(rf.fields)) return "";
@@ -2025,17 +2080,22 @@ function registrationFormHtml(data) {
     if (f.type === "select" && level) selectIndex++;
     const id = "reg-" + f.name.replace(/[^a-zA-Z0-9_-]/g, "_");
     const saved = state.registerFields[f.name];
-    const val = saved !== undefined ? saved : (f.value || "");
+    const val = regDefaultValue(f,
+      saved !== undefined ? saved : (f.value || ""), saved !== undefined);
     const req = f.required ? ' <span aria-hidden="true">*</span>' : "";
     const levelAttr = level ? ' data-reg-level="' + level + '"' : "";
+    const role = regFieldRole(f);
+    const roleAttr = role ? ' data-reg-role="' + role + '"' : "";
+    const label = REG_ROLE_LABELS[role] || regFieldLabel(f, level);
     html += '<div class="reg-field"><label for="' + id + '">' +
-      esc(regFieldLabel(f, level)) + req + "</label>";
+      esc(label) + req + "</label>";
     if (f.type === "select") {
       const options = Array.isArray(f.options) ? f.options : [];
-      html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+      html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         (f.required ? " required" : "") + ">";
       if (!options.length) {
-        html += '<option value="">Pilih ' + esc(REG_ADDRESS_LABELS[level] || "wilayah") + "</option>";
+        html += '<option value="">' + esc(f.placeholder ||
+          ("Pilih " + (REG_ADDRESS_LABELS[level] || REG_ROLE_LABELS[role] || "wilayah"))) + "</option>";
       }
       for (const o of options) {
         html += '<option value="' + esc(o.value) + '"' +
@@ -2043,27 +2103,33 @@ function registrationFormHtml(data) {
           esc(o.label || o.value) + "</option>";
       }
       html += "</select>";
-      if (f.optionsMissing) {
-        html += '<p class="hint" data-reg-hint="' + esc(f.name) + '">Pilihan ' +
-          esc((REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase()) +
-          " dimuat setelah wilayah induknya dipilih.</p>";
+      if (f.optionsMissing || (role === "jenis_usaha" && options.length <= 1)) {
+        html += '<p class="hint" data-reg-hint="' + esc(f.name) + '">' +
+          (role === "jenis_usaha"
+            ? "Pilihan jenis usaha dimuat setelah tipe bisnis dipilih."
+            : "Pilihan " + esc((REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase()) +
+              " dimuat setelah wilayah induknya dipilih.") + "</p>";
       }
     } else if (f.type === "textarea") {
-      html += '<textarea id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+      html += '<textarea id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         ' rows="2"' + (f.required ? " required" : "") + ">" + esc(val) + "</textarea>";
     } else if (f.type === "checkbox") {
-      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         ' type="checkbox" value="' + esc(f.value || "on") + '"' +
         (val ? " checked" : "") + ">";
     } else {
       const type = ["date", "email", "tel", "number", "password"].includes(f.type)
         ? f.type : "text";
-      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr + roleAttr +
         ' type="' + type + '" value="' + esc(isSensitiveRegField(f) ? "" : val) + '"' +
         (f.required ? " required" : "") + ' autocomplete="off">';
     }
     if (/referr?al|reff/i.test(f.name + " " + f.label) && String(f.value || "").trim()) {
       html += '<p class="hint">Referral terisi otomatis dari ID canvasser.</p>';
+    }
+    if (level === "detail_alamat") {
+      html += '<p class="hint" id="reg-detail-note" hidden>' +
+        "Detail alamat dari titik GPS, betulkan nomor/RT/RW bila perlu.</p>";
     }
     html += "</div>";
   }
@@ -2196,11 +2262,30 @@ function matchWilayahOption(options, candidates) {
 function selectOptionsOf(el) {
   return [...el.options].map((o) => ({ value: o.value, label: o.textContent }));
 }
+/* Detail Alamat mengikuti alamat terdekat titik koordinat, seperti
+   yang Bian salin dari Google Maps: jalan + nomor + kelurahan.
+   RT/RW tidak dikarang bila Nominatim tidak menyediakannya. */
+function formatDetailAlamatDariGps(address) {
+  if (!address || typeof address !== "object") return "";
+  const roadRaw = String(address.road || address.pedestrian ||
+    address.footway || address.path || "").trim();
+  const road = roadRaw.replace(/^(jalan|jl\.?)\s+/i, "").trim();
+  const nomor = String(address.house_number || "").trim();
+  const area = String(address.neighbourhood || address.suburb ||
+    address.village || address.hamlet || "").trim();
+  const parts = [];
+  if (road) parts.push("Jl. " + road + (nomor ? " No." + nomor : ""));
+  else if (nomor) parts.push("No." + nomor);
+  if (area && !parts.join(", ").toLowerCase().includes(area.toLowerCase())) {
+    parts.push(area);
+  }
+  return parts.join(", ").slice(0, 200);
+}
 async function alamatOtomatisDariGps() {
   const checkin = state.checkin;
   if (!checkin || checkin.lat == null || checkin.lng == null ||
       checkin.sumberKoordinat === "tengah-peta") return;
-  if (!regElByLevel("provinsi")) return;
+  if (!regElByLevel("provinsi") && !regElByLevel("detail_alamat")) return;
   if (state.regAddressTouched) return; // sudah diubah manual: jangan timpa
   const kunci = checkin.lat.toFixed(4) + "," + checkin.lng.toFixed(4);
   let address = state.alamatCache.get(kunci);
@@ -2223,7 +2308,16 @@ async function alamatOtomatisDariGps() {
     if (address) state.alamatCache.set(kunci, address);
   }
   if (!address || state.regAddressTouched) {
-    if (!address) setRegAddressStatus("Alamat otomatis dari GPS gagal; pilih wilayah manual.");
+    if (!address) {
+      const detail = regElByLevel("detail_alamat");
+      const jalan = $("#ci-jalan") ? $("#ci-jalan").value.trim() : "";
+      if (detail && jalan && !detail.value.trim()) {
+        detail.value = jalan;
+        const note = $("#reg-detail-note");
+        if (note) note.hidden = false;
+      }
+      setRegAddressStatus("Alamat otomatis dari GPS gagal; pilih wilayah manual.");
+    }
     return;
   }
   let cocok = 0;
@@ -2256,12 +2350,81 @@ async function alamatOtomatisDariGps() {
   if (kodePos && address.postcode && !kodePos.value) kodePos.value = address.postcode;
   const detail = regElByLevel("detail_alamat");
   const jalan = $("#ci-jalan") ? $("#ci-jalan").value.trim() : "";
-  if (detail && jalan && !detail.value) detail.value = jalan;
+  const detailGps = formatDetailAlamatDariGps(address) || jalan;
+  let detailTerisi = false;
+  if (detail && detailGps && !detail.value.trim()) {
+    detail.value = detailGps;
+    detailTerisi = true;
+    const note = $("#reg-detail-note");
+    if (note) note.hidden = false;
+  }
   setRegAddressStatus(cocok >= 3
     ? "Alamat terisi otomatis dari titik GPS. Periksa lagi, tetap bisa diubah manual."
-    : cocok > 0
+    : cocok > 0 || detailTerisi
       ? "Alamat otomatis dari GPS baru cocok sebagian. Lengkapi sisanya manual."
       : "Alamat otomatis dari GPS tidak cocok dengan pilihan Lotte. Pilih wilayah manual.");
+}
+function regElByRole(role) {
+  return document.querySelector('#member-result [data-reg-role="' + role + '"]');
+}
+function regUsahaToText(el) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = el.id;
+  input.dataset.regName = el.dataset.regName;
+  input.dataset.regRole = "jenis_usaha";
+  input.autocomplete = "off";
+  input.placeholder = "Tulis jenis usaha";
+  if (el.required) input.required = true;
+  el.replaceWith(input);
+  return input;
+}
+/* Cascading usaha type1 -> type22. Options type22 dimuat AJAX Lotte
+   sesudah type1 dipilih (bukti lapangan: hanya 'Pilih Usaha').
+   Frontend memanggil backend mode address_options level 'usaha';
+   backend perlu mendukung level generik ini (endpoint AJAX usaha
+   terdeteksi dari HTML lanjutan). Bila backend belum mendukung/
+   gagal, kolom jadi teks bebas agar user tidak terkunci. */
+async function loadUsahaOptions(parentValue) {
+  const snap = state.memberSnapshot;
+  const target = regElByRole("jenis_usaha");
+  if (!snap || !target || target.tagName !== "SELECT" || !parentValue) return null;
+  const seq = ++state.regUsahaSeq;
+  const saved = state.registerFields[target.dataset.regName];
+  target.disabled = true;
+  setRegAddressStatus("Memuat pilihan jenis usaha…");
+  try {
+    const { data, error } = await state.sb.functions.invoke("cek-member-lotte", {
+      body: { mode: "address_options", level: "usaha", parentValue,
+              phone: snap.phone, email: snap.email, consent: true }
+    });
+    if (seq !== state.regUsahaSeq) return null;
+    if (error || !data || data.ok !== true || !Array.isArray(data.options) ||
+        !data.options.length) {
+      const err = await memberErrorMessage(data, error);
+      regUsahaToText(target);
+      setRegAddressStatus("Pilihan jenis usaha belum bisa dimuat otomatis (" +
+        err.message + ") Tulis jenis usahanya manual.");
+      return null;
+    }
+    fillRegSelect(target, data.options, "Pilih Usaha");
+    if (saved !== undefined && data.options.some((o) => String(o.value) === String(saved))) {
+      target.value = saved;
+    } else if (!target.value) {
+      const warung = regOptionByLabel(data.options, "WARUNG/KIOS/ROMBONG (Small)");
+      if (warung) target.value = warung.value;
+    }
+    setRegAddressStatus("");
+    return data.options;
+  } catch (err) {
+    if (seq !== state.regUsahaSeq) return null;
+    regUsahaToText(target);
+    setRegAddressStatus("Pilihan jenis usaha gagal dimuat. Tulis jenis usahanya manual.");
+    return null;
+  } finally {
+    const now = regElByRole("jenis_usaha");
+    if (now) now.disabled = false;
+  }
 }
 function wireRegistrationForm(data) {
   const btn = $("#btn-daftar-member");
@@ -2277,6 +2440,23 @@ function wireRegistrationForm(data) {
       }
     });
   });
+  const tipeBisnis = regElByRole("tipe_bisnis");
+  const jenisUsaha = regElByRole("jenis_usaha");
+  if (tipeBisnis && jenisUsaha) {
+    tipeBisnis.addEventListener("change", () => {
+      const target = regElByRole("jenis_usaha");
+      if (target && target.tagName === "SELECT") {
+        target.innerHTML = '<option value="">Pilih Usaha</option>';
+        loadUsahaOptions(tipeBisnis.value);
+      }
+    });
+    // type1 sudah terpilih (default Retailers) tetapi type22 kosong:
+    // langsung muat options usaha, lalu default WARUNG/KIOS/ROMBONG.
+    if (tipeBisnis.value && jenisUsaha.tagName === "SELECT" &&
+        jenisUsaha.options.length <= 1) {
+      loadUsahaOptions(tipeBisnis.value);
+    }
+  }
 }
 function showRegistrationStep(data, heading) {
   const bisaTab = !!(data.continueRegistration && state.canvasserId);

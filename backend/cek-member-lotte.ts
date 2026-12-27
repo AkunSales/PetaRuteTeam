@@ -862,11 +862,15 @@ function parseRegistrationOutcome(
 // yang benar-benar terdeteksi di HTML sesi itu.
 // ---------------------------------------------------------------------
 
+// Level options cascading: alamat berjenjang + tipe usaha (type22
+// dimuat AJAX sesudah type1 dipilih, bukti lapangan 2026-12-27).
+type OptionsLevel = "kota" | "kecamatan" | "kelurahan" | "usaha";
+
 type AddressEndpoint = {
   url: string;
   method: string;
   params: string[];
-  level: AddressLevel | null;
+  level: AddressLevel | "usaha" | null;
 };
 
 type AddressAudit = {
@@ -880,10 +884,11 @@ type AddressAudit = {
   endpoints: AddressEndpoint[];
 };
 
-const ADDRESS_KEYWORDS = /kota|kecamatan|kelurahan|alamat|provinsi|region|wilayah|district|village|city|province/i;
+const ADDRESS_KEYWORDS = /kota|kecamatan|kelurahan|alamat|provinsi|region|wilayah|district|village|city|province|usaha|bisnis|retail|kategori|type2|type22/i;
 
-function inferEndpointLevel(text: string): AddressLevel | null {
+function inferEndpointLevel(text: string): AddressLevel | "usaha" | null {
   const t = text.toLowerCase();
+  if (/usaha|bisnis|retail|kategori|type22|type2\b|pilih\s*usaha/.test(t)) return "usaha";
   if (/kelurahan|village/.test(t)) return "kelurahan";
   if (/kecamatan|district/.test(t)) return "kecamatan";
   if (/\bkota\b|kabupaten|city|regency/.test(t)) return "kota";
@@ -1014,7 +1019,7 @@ function buildAddressAudit(
 
 function chooseAddressEndpoint(
   endpoints: AddressEndpoint[],
-  level: "kota" | "kecamatan" | "kelurahan",
+  level: OptionsLevel,
 ): AddressEndpoint | null {
   const exact = endpoints.filter((e) => e.level === level);
   if (exact.length === 1) return exact[0];
@@ -1032,7 +1037,7 @@ function chooseAddressEndpoint(
 // (tidak menebak).
 function buildAddressOptionsRequest(
   endpoint: AddressEndpoint,
-  level: "kota" | "kecamatan" | "kelurahan",
+  level: OptionsLevel,
   parentValue: string,
 ): { url: string; method: string; body: string | null } | null {
   if (!endpoint.params.length) return null;
@@ -1040,7 +1045,9 @@ function buildAddressOptionsRequest(
     ? /prov|province|state/
     : level === "kecamatan"
     ? /kota|kabupaten|city|regency/
-    : /kecamatan|district/;
+    : level === "kelurahan"
+    ? /kecamatan|district/
+    : /type|usaha|bisnis|kategori|retail/;
   const parentParam = endpoint.params.find((p) => parentWords.test(p.toLowerCase())) ||
     endpoint.params.find((p) => /^(id|parent|value|kode|code)$/i.test(p)) ||
     (endpoint.params.length === 1 ? endpoint.params[0] : null);
@@ -1267,7 +1274,7 @@ async function lookupAtLotte(input: {
   canvasserId: string;
   mode: "lookup" | "register" | "address_options";
   fields: Record<string, string>;
-  level?: "kota" | "kecamatan" | "kelurahan";
+  level?: "kota" | "kecamatan" | "kelurahan" | "usaha";
   parentValue?: string;
 }) {
   const jar = new CookieJar();
@@ -1501,7 +1508,8 @@ export async function handleRequest(req: Request): Promise<Response> {
     const mode = payload.mode === "register" || payload.mode === "address_options"
       ? payload.mode : "lookup";
     const fields = sanitizeFields(payload.fields);
-    const level = payload.level === "kecamatan" || payload.level === "kelurahan"
+    const level = payload.level === "kecamatan" || payload.level === "kelurahan" ||
+        payload.level === "usaha"
       ? payload.level : "kota";
     const parentValue = typeof payload.parentValue === "string"
       ? payload.parentValue.slice(0, 100) : "";
