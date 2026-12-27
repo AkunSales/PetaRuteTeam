@@ -2394,6 +2394,17 @@ function regToSelect(el, options, placeholder) {
   attachRegLevelChange(select);
   return select;
 }
+/* Nilai induk berjenjang saat ini: endpoint asli Lotte
+   /survey/showkec?kota=&prov= dst butuh semua leluhur, bukan hanya
+   induk langsung. parentValue tetap dikirim untuk kompatibilitas. */
+function collectRegParents() {
+  const parents = {};
+  for (const lv of ["provinsi", "kota", "kecamatan", "kelurahan"]) {
+    const el = regElByLevel(lv);
+    if (el && el.value) parents[lv] = el.value;
+  }
+  return parents;
+}
 async function loadAddressOptions(level, parentValue) {
   const snap = state.memberSnapshot;
   const target = regElByLevel(level);
@@ -2404,6 +2415,7 @@ async function loadAddressOptions(level, parentValue) {
   try {
     const { data, error } = await state.sb.functions.invoke("cek-member-lotte", {
       body: { mode: "address_options", level, parentValue,
+              parents: collectRegParents(),
               phone: snap.phone, email: snap.email, consent: true }
     });
     if (seq !== state.regAddressSeq) return null; // respons basi
@@ -2434,9 +2446,10 @@ async function loadAddressOptions(level, parentValue) {
     if (now) now.disabled = false;
   }
 }
-const REG_CASCADE = { provinsi: "kota", kota: "kecamatan", kecamatan: "kelurahan" };
+const REG_CASCADE = { provinsi: "kota", kota: "kecamatan",
+  kecamatan: "kelurahan", kelurahan: "kode_pos" };
 function resetRegDownstream(level) {
-  const order = ["provinsi", "kota", "kecamatan", "kelurahan"];
+  const order = ["provinsi", "kota", "kecamatan", "kelurahan", "kode_pos"];
   for (const lv of order.slice(order.indexOf(level) + 1)) {
     const el = regElByLevel(lv);
     if (el && el.tagName === "SELECT") {
@@ -2612,9 +2625,25 @@ async function alamatOtomatisDariGps() {
     el.value = hit.value;
     cocok++;
   }
+  // Kelurahan terpilih: muat kode pos asli Lotte (/survey/showkode).
+  const kelEl = regElByLevel("kelurahan");
+  if (kelEl && kelEl.value) {
+    const kodeOptions = await loadAddressOptions("kode_pos", kelEl.value);
+    const kodeEl = regElByLevel("kode_pos");
+    if (kodeEl && kodeEl.tagName === "SELECT" && !kodeEl.value &&
+        Array.isArray(kodeOptions)) {
+      const usable = kodeOptions.filter((o) => o.value);
+      const hitKode = address.postcode
+        ? usable.find((o) => String(o.value) === String(address.postcode))
+        : null;
+      if (hitKode) kodeEl.value = hitKode.value;
+      else if (usable.length === 1) kodeEl.value = usable[0].value;
+    }
+  }
   unlockRegManualFrom("kota");
   const kodePos = regElByLevel("kode_pos");
-  if (kodePos && address.postcode && !kodePos.value) kodePos.value = address.postcode;
+  if (kodePos && kodePos.tagName !== "SELECT" && address.postcode &&
+      !kodePos.value) kodePos.value = address.postcode;
   const detail = regElByLevel("detail_alamat");
   const jalan = $("#ci-jalan") ? $("#ci-jalan").value.trim() : "";
   const detailGps = formatDetailAlamatDariGps(address) || jalan;
@@ -2675,6 +2704,7 @@ async function loadUsahaOptions(parentValue) {
   try {
     const { data, error } = await state.sb.functions.invoke("cek-member-lotte", {
       body: { mode: "address_options", level: "usaha", parentValue,
+              parents: { usaha: parentValue, biz: parentValue },
               phone: snap.phone, email: snap.email, consent: true }
     });
     if (seq !== state.regUsahaSeq) return null;

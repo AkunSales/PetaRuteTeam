@@ -50,11 +50,11 @@ function validateCanvasserId(raw) {
   return id;
 }
 function maskPhone(phone62) {
-  return "+62••••••" + phone62.slice(-4);
+  return "+62\u2022\u2022\u2022\u2022\u2022\u2022" + phone62.slice(-4);
 }
 function maskEmail(email) {
   const domain = email.split("@")[1] ?? "";
-  return "•••@" + domain;
+  return "\u2022\u2022\u2022@" + domain;
 }
 function decodeEntities(s) {
   return s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
@@ -494,7 +494,7 @@ function normalizeRegistrationValue(f, value) {
   const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m)
     return value;
-  return m[3] + "/" + m[2] + "/" + m[1];
+  return m[2] + "/" + m[3] + "/" + m[1];
 }
 function buildRegisterDiagnostics(form, body, httpStatus, responseHtml) {
   const sent = [...new Set([...body.keys()])];
@@ -608,16 +608,18 @@ function parseRegistrationOutcome(html, finalUrl = "", previousFieldNames = []) 
     message: "Hasil pendaftaran tidak dikenali. Ringkasan halaman: " + (redactSnippet(text) || "(halaman kosong)")
   };
 }
-var ADDRESS_KEYWORDS = /kota|kecamatan|kelurahan|alamat|provinsi|region|wilayah|district|village|city|province|usaha|bisnis|retail|kategori|type2|type22/i;
+var ADDRESS_KEYWORDS = /kota|kecamatan|kelurahan|alamat|provinsi|region|wilayah|district|village|city|province|usaha|bisnis|retail|kategori|type2|type22|survey\/show(?:kota|kec|kel|kode|biz)/i;
 function inferEndpointLevel(text) {
   const t = text.toLowerCase();
-  if (/usaha|bisnis|retail|kategori|type22|type2\b|pilih\s*usaha/.test(t))
+  if (/showkode|kode\s*pos|postal/.test(t))
+    return "kode_pos";
+  if (/showbiz|usaha|bisnis|retail|kategori|type22|type2\b|pilih\s*usaha/.test(t))
     return "usaha";
-  if (/kelurahan|village/.test(t))
+  if (/showkel|kelurahan|village/.test(t))
     return "kelurahan";
-  if (/kecamatan|district/.test(t))
+  if (/showkec|kecamatan|district/.test(t))
     return "kecamatan";
-  if (/\bkota\b|kabupaten|city|regency/.test(t))
+  if (/showkota|\bkota\b|kabupaten|city|regency/.test(t))
     return "kota";
   if (/provinsi|province/.test(t))
     return "provinsi";
@@ -801,17 +803,35 @@ function chooseAddressEndpoint(endpoints, level) {
   }
   return null;
 }
-function buildAddressOptionsRequest(endpoint, level, parentValue) {
+function buildAddressOptionsRequest(endpoint, level, parentValue, parentValues = {}) {
   if (!endpoint.params.length)
     return null;
-  const parentWords = level === "kota" ? /prov|province|state/ : level === "kecamatan" ? /kota|kabupaten|city|regency/ : level === "kelurahan" ? /kecamatan|district/ : /type|usaha|bisnis|kategori|retail/;
+  const parentWords = level === "kota" ? /prov|province|state/ : level === "kecamatan" ? /kota|kabupaten|city|regency/ : level === "kelurahan" ? /^(kec|kecamatan|district)/ : level === "kode_pos" ? /^(kel|kelurahan|village)/ : /biz|type|usaha|bisnis|kategori|retail/;
   const parentParam = endpoint.params.find((p) => parentWords.test(p.toLowerCase())) || endpoint.params.find((p) => /^(id|parent|value|kode|code)$/i.test(p)) || (endpoint.params.length === 1 ? endpoint.params[0] : null);
   if (!parentParam)
     return null;
+  const valueForParam = (p) => {
+    const n = p.toLowerCase();
+    if (/^(prov|provinsi|province|state)/.test(n)) {
+      return parentValues.provinsi ?? (level === "kota" ? parentValue : "");
+    }
+    if (/^(kota|kabupaten|city|regency)/.test(n)) {
+      return parentValues.kota ?? (level === "kecamatan" ? parentValue : "");
+    }
+    if (/^(kec|kecamatan|district)/.test(n)) {
+      return parentValues.kecamatan ?? (level === "kelurahan" ? parentValue : "");
+    }
+    if (/^(kel|kelurahan|village)/.test(n)) {
+      return parentValues.kelurahan ?? (level === "kode_pos" ? parentValue : "");
+    }
+    if (/^(biz|type1|type|usaha|bisnis|kategori|retail)/.test(n)) {
+      return parentValues.biz ?? parentValues.usaha ?? (level === "usaha" ? parentValue : "");
+    }
+    return p === parentParam ? parentValue : "";
+  };
   const values = new URLSearchParams;
-  for (const p of endpoint.params) {
-    values.set(p, p === parentParam ? parentValue : "");
-  }
+  for (const p of endpoint.params)
+    values.set(p, valueForParam(p));
   if (endpoint.method === "POST") {
     return { url: endpoint.url, method: "POST", body: values.toString() };
   }
@@ -942,7 +962,7 @@ var BROWSER_HEADERS = {
   "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
   Accept: "text/html,application/xhtml+xml"
 };
-async function postForm(jar, action, body, referer, throwOnError = true) {
+async function postForm(jar, action, body, referer, throwOnError = true, ajax = false) {
   const cookie = jar.header();
   const res = await fetchWithTimeout(action, {
     method: "POST",
@@ -951,6 +971,7 @@ async function postForm(jar, action, body, referer, throwOnError = true) {
       "Content-Type": "application/x-www-form-urlencoded",
       Referer: referer,
       Origin: new URL(LOTTE_FORM_URL).origin,
+      ...ajax ? { "X-Requested-With": "XMLHttpRequest" } : {},
       ...cookie ? { Cookie: cookie } : {}
     },
     body: body.toString(),
@@ -1028,7 +1049,7 @@ async function lookupAtLotte(input) {
   if (input.mode === "address_options") {
     const level = input.level ?? "kota";
     const endpoint = chooseAddressEndpoint(addressAudit.endpoints, level);
-    const request = endpoint ? buildAddressOptionsRequest(endpoint, level, input.parentValue ?? "") : null;
+    const request = endpoint ? buildAddressOptionsRequest(endpoint, level, input.parentValue ?? "", input.parentValues ?? {}) : null;
     if (!endpoint || !request) {
       throw new LotteLookupError("ADDRESS_ENDPOINT_UNKNOWN", "Endpoint pilihan " + level + " belum terdeteksi dari halaman Lotte. " + "Kirim screenshot kotak audit alamat di bawah form daftar.", { addressAudit });
     }
@@ -1060,7 +1081,7 @@ async function lookupAtLotte(input) {
     return { kind: "unregistered", result, continueRegistration, registrationForm, addressAudit };
   }
   const regBody = buildRegistrationBody(continuation, input.fields);
-  const regRes = await postForm(jar, continuation.action, regBody, resultRes.url || form.action, false);
+  const regRes = await postForm(jar, continuation.action, regBody, resultRes.url || form.action, false, true);
   const regHtml = await regRes.text();
   if (!regRes.ok) {
     throw new LotteLookupError("LOTTE_HTTP_ERROR", `Halaman LottemartPoint menjawab HTTP ${regRes.status}.`, {
@@ -1214,8 +1235,15 @@ async function handleRequest(req) {
     const email = validateEmail(payload.email);
     const mode = payload.mode === "register" || payload.mode === "address_options" ? payload.mode : "lookup";
     const fields = sanitizeFields(payload.fields);
-    const level = payload.level === "kecamatan" || payload.level === "kelurahan" || payload.level === "usaha" ? payload.level : "kota";
+    const level = payload.level === "kecamatan" || payload.level === "kelurahan" || payload.level === "kode_pos" || payload.level === "usaha" ? payload.level : "kota";
     const parentValue = typeof payload.parentValue === "string" ? payload.parentValue.slice(0, 100) : "";
+    const rawParents = payload.parents && typeof payload.parents === "object" && !Array.isArray(payload.parents) ? payload.parents : {};
+    const parentValues = {};
+    for (const key of ["provinsi", "kota", "kecamatan", "kelurahan", "usaha", "biz"]) {
+      if (typeof rawParents[key] === "string") {
+        parentValues[key] = rawParents[key].slice(0, 100);
+      }
+    }
     if (mode === "address_options" && !parentValue) {
       throw new LotteLookupError("ADDRESS_PARENT_MISSING", "Pilih wilayah induknya dulu sebelum memuat pilihan berikutnya.");
     }
@@ -1273,7 +1301,7 @@ async function handleRequest(req) {
     }
     auditId = claim.audit_id;
     const canvasserId = validateCanvasserId(claim.canvasser_id);
-    const flow = await lookupAtLotte({ phone, email, canvasserId, mode, fields, level, parentValue });
+    const flow = await lookupAtLotte({ phone, email, canvasserId, mode, fields, level, parentValue, parentValues });
     const auditOutcomeValue = flow.kind === "registered" || flow.kind === "register_outcome" && (flow.outcome.status === "registered" || flow.outcome.status === "registered_pending") ? "registered" : flow.kind === "register_outcome" && flow.outcome.status === "unknown" ? "result_unparsed" : "unregistered";
     await admin.rpc("finish_member_lookup", {
       p_audit_id: auditId,
