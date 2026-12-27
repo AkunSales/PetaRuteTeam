@@ -797,6 +797,7 @@ const state = {
   canvasserIdLoaded: false,
   memberBusy: false,   // Cek Member sedang jalan: cegah klik dobel
   memberResult: null,  // hasil cek member check-in yang sedang dibuka
+  memberSnapshot: null, // {phone,email} persis saat Cek Member ditekan
   jalanAutoSeq: 0,     // penanda request nama jalan terakhir (abaikan respons basi)
   jalanCache: new Map() // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
 };
@@ -1069,6 +1070,7 @@ async function doLogout() {
   state.canvasserId = null;
   state.canvasserIdLoaded = false;
   state.memberResult = null;
+  state.memberSnapshot = null;
   state.profiles.clear();
   state.markers.clear();
   state.tokoCache.clear();
@@ -1844,6 +1846,46 @@ async function memberErrorMessage(data, error) {
   };
 }
 
+// Buka halaman Register New Member Lotte di tab baru dengan nomor,
+// email, dan ID canvasser sudah terisi (POST lintas domain ke action
+// hasil parse backend). Hasil pendaftaran di tab Lotte tidak bisa
+// dibaca balik oleh web ini karena beda domain.
+function openLanjutDaftarLotte() {
+  const spec = state.memberResult?.continueRegistration;
+  const snap = state.memberSnapshot;
+  if (!spec || !snap || !state.canvasserId) {
+    toast("Data lanjut daftar belum lengkap. Cek Member lagi dulu.", true);
+    return;
+  }
+  let action;
+  try { action = new URL(spec.action); } catch { action = null; }
+  if (!action || action.protocol !== "https:" ||
+      action.hostname !== "lottemartpoint.lottemart.co.id") {
+    toast("Alamat pendaftaran Lotte tidak dikenal. Cek Member lagi dulu.", true);
+    return;
+  }
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = action.toString();
+  form.target = "_blank";
+  const add = (name, value) => {
+    if (!name) return;
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value ?? "";
+    form.appendChild(input);
+  };
+  add(spec.fields.phone, spec.values?.phone || snap.phone);
+  add(spec.fields.email, snap.email);
+  add(spec.fields.canvasser, state.canvasserId);
+  if (spec.fields.terms) add(spec.fields.terms, spec.values?.terms || "on");
+  if (spec.fields.submit) add(spec.fields.submit, spec.values?.submit || "");
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
+}
+
 async function handleCekMember() {
   if (state.memberBusy) return;
   const phone = $("#ci-member-phone").value.trim();
@@ -1869,6 +1911,7 @@ async function handleCekMember() {
 
   state.memberBusy = true;
   state.memberResult = null;
+  state.memberSnapshot = { phone, email };
   btn.disabled = true;
   btn.textContent = "Mengecek ke LottemartPoint…";
   ["#ci-member-phone", "#ci-member-email", "#ci-member-consent"]
@@ -1917,11 +1960,18 @@ async function handleCekMember() {
     } else if (data.status === "unregistered") {
       setHasil("new_member");
       if (!$("#ci-telepon").value.trim()) $("#ci-telepon").value = phone;
+      const bisaLanjut = !!(data.continueRegistration && state.canvasserId);
       showMemberResult("warn",
         "<strong>Nomor belum terdaftar</strong>" +
         esc(data.message || "Nomor ini belum menjadi member LottemartPoint.") +
         "<br>Hasil kunjungan diatur ke <strong style=\"display:inline\">New Member</strong> " +
-        "(ubah ke Refuse bila customer menolak). Pendaftaran lanjutan tidak diteruskan otomatis dari sini.");
+        "(ubah ke Refuse bila customer menolak)." +
+        (bisaLanjut
+          ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-primary mt" style="width:100%;min-height:52px">Lanjut daftar di Lotte</button>' +
+            "<br>Halaman Register New Member terbuka di tab baru dengan nomor, email, dan ID canvasser sudah terisi. Selesaikan nama, tanggal lahir, dan alamat di sana."
+          : "<br>Tombol lanjut daftar belum tersedia: data pendaftaran dari backend atau ID canvasser di tab Profil belum lengkap."));
+      const btnLanjut = $("#btn-lanjut-daftar");
+      if (btnLanjut) btnLanjut.addEventListener("click", openLanjutDaftarLotte);
     } else {
       showMemberResult("err",
         "<strong>Hasil tidak dikenali</strong>Backend menjawab status yang tidak dikenal. Coba lagi, atau cek manual di LottemartPoint.");
@@ -2075,6 +2125,7 @@ function resetCheckinForm() {
   $("#member-result").className = "member-result hidden";
   $("#member-result").innerHTML = "";
   state.memberResult = null;
+  state.memberSnapshot = null;
   renderCanvasserIdState();
   state.fotoBlob = null;
   setHasil("dikunjungi");
