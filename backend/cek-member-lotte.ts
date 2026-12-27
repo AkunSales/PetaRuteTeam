@@ -494,7 +494,7 @@ function normalizeRegistrationValue(f, value) {
   const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m)
     return value;
-  return m[2] + "/" + m[3] + "/" + m[1];
+  return m[3] + "/" + m[2] + "/" + m[1];
 }
 function buildRegisterDiagnostics(form, body, httpStatus, responseHtml) {
   const sent = [...new Set([...body.keys()])];
