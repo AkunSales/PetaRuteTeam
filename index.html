@@ -354,6 +354,8 @@
   .reg-field label{display:block;font-weight:700;margin-bottom:6px}
   .reg-field input,.reg-field select,.reg-field textarea{width:100%}
   .reg-field input[type="checkbox"]{width:26px;height:26px;accent-color:var(--brand)}
+  .reg-birthdate{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}
+  .reg-birthdate select{min-width:0}
   .profile-id-current{
     background:#eef2f6;border-radius:12px;padding:12px 14px;line-height:1.5;margin-bottom:6px;
   }
@@ -2117,10 +2119,73 @@ const REG_ROLE_LABELS = {
   akun_bisnis: "Akun Bisnis?", tipe_bisnis: "Tipe Bisnis",
   jenis_usaha: "Jenis Usaha", nama_usaha: "Nama Usaha", npwp: "NPWP"
 };
+/* Tanggal lahir Lotte (bday) di halaman aslinya readonly karena
+   memakai datepicker jQuery, sehingga sebelumnya ikut tersaring
+   field readonly dan tidak tampil sama sekali di web kita.
+   Render sebagai tiga dropdown Tanggal/Bulan/Tahun ramah HP;
+   nilai gabungan tetap nama field asli format ISO YYYY-MM-DD
+   (backend menormalisasi ke MM/DD/YYYY untuk Lotte). */
+function isBirthdateRegField(f) {
+  const hay = [f.name, f.id, f.label, f.placeholder].join(" ").toLowerCase();
+  return /\bbday\b|birth|ulang\s*tahun|tanggal\s*lahir/.test(hay);
+}
+const REG_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+function parseBirthdateValue(val) {
+  const s = String(val || "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return { tahun: +m[1], bulan: +m[2], tanggal: +m[3] };
+  // Tampilan Lotte MM/DD/YYYY.
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return { tahun: +m[3], bulan: +m[1], tanggal: +m[2] };
+  return { tahun: 0, bulan: 0, tanggal: 0 };
+}
+function isValidBirthdateParts(tanggal, bulan, tahun) {
+  if (!tanggal || !bulan || !tahun) return false;
+  if (bulan < 1 || bulan > 12 || tanggal < 1 || tanggal > 31) return false;
+  const d = new Date(Date.UTC(tahun, bulan - 1, tanggal));
+  return d.getUTCFullYear() === tahun && d.getUTCMonth() === bulan - 1 &&
+    d.getUTCDate() === tanggal;
+}
+function birthdateIso(tanggal, bulan, tahun) {
+  if (!tanggal || !bulan || !tahun) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  return tahun + "-" + p(bulan) + "-" + p(tanggal);
+}
+function birthdateHtml(f, id, val) {
+  const cur = parseBirthdateValue(val);
+  const tahunIni = new Date().getFullYear();
+  let html = '<div class="reg-birthdate">' +
+    '<select id="' + id + '-tanggal" data-reg-birth-part="tanggal" ' +
+    'data-reg-birth-name="' + esc(f.name) + '" aria-label="Tanggal lahir">' +
+    '<option value="">Tanggal</option>';
+  for (let t = 1; t <= 31; t++) {
+    html += '<option value="' + t + '"' +
+      (t === cur.tanggal ? " selected" : "") + ">" + t + "</option>";
+  }
+  html += '</select><select id="' + id + '-bulan" data-reg-birth-part="bulan" ' +
+    'data-reg-birth-name="' + esc(f.name) + '" aria-label="Bulan lahir">' +
+    '<option value="">Bulan</option>';
+  REG_BULAN.forEach((nama, i) => {
+    html += '<option value="' + (i + 1) + '"' +
+      (i + 1 === cur.bulan ? " selected" : "") + ">" + nama + "</option>";
+  });
+  html += '</select><select id="' + id + '-tahun" data-reg-birth-part="tahun" ' +
+    'data-reg-birth-name="' + esc(f.name) + '" aria-label="Tahun lahir">' +
+    '<option value="">Tahun</option>';
+  for (let y = tahunIni; y >= 1950; y--) {
+    html += '<option value="' + y + '"' +
+      (y === cur.tahun ? " selected" : "") + ">" + y + "</option>";
+  }
+  html += "</select></div>" +
+    '<input type="hidden" id="' + id + '" data-reg-name="' + esc(f.name) +
+    '" value="' + esc(birthdateIso(cur.tanggal, cur.bulan, cur.tahun)) + '">';
+  return html;
+}
 function registrationFormHtml(data) {
   const rf = data.registrationForm;
   if (!rf || !Array.isArray(rf.fields)) return "";
-  const fillable = rf.fields.filter((f) => !f.readonly);
+  const fillable = rf.fields.filter((f) => !f.readonly || isBirthdateRegField(f));
   if (!fillable.length) return "";
   let html = '<div class="reg-form">';
   let selectIndex = 0;
@@ -2135,9 +2200,16 @@ function registrationFormHtml(data) {
     const levelAttr = level ? ' data-reg-level="' + level + '"' : "";
     const role = regFieldRole(f);
     const roleAttr = role ? ' data-reg-role="' + role + '"' : "";
-    const label = REG_ROLE_LABELS[role] || regFieldLabel(f, level);
-    html += '<div class="reg-field"><label for="' + id + '">' +
+    const lahir = isBirthdateRegField(f);
+    const label = lahir ? "Ulang Tahun Anda"
+      : (REG_ROLE_LABELS[role] || regFieldLabel(f, level));
+    html += '<div class="reg-field"><label for="' +
+      (lahir ? id + "-tanggal" : id) + '">' +
       esc(label) + req + "</label>";
+    if (lahir) {
+      html += birthdateHtml(f, id, val) + "</div>";
+      continue;
+    }
     const emptyCascade = f.type === "select" &&
       (!Array.isArray(f.options) || f.options.length <= 1) &&
       (["kota", "kecamatan", "kelurahan", "kode_pos"].includes(level) ||
@@ -2207,6 +2279,15 @@ function registrationFormHtml(data) {
     'style="width:100%;min-height:52px">Daftarkan Member</button></div>';
   return html;
 }
+function birthdatePartsOf(name) {
+  const part = (p) => {
+    const el = document.querySelector(
+      '#member-result [data-reg-birth-name="' + CSS.escape(name) +
+      '"][data-reg-birth-part="' + p + '"]');
+    return el ? Number(el.value || 0) : 0;
+  };
+  return { tanggal: part("tanggal"), bulan: part("bulan"), tahun: part("tahun") };
+}
 function collectRegistrationFields() {
   const fields = {};
   $$("#member-result [data-reg-name]").forEach((el) => {
@@ -2215,6 +2296,15 @@ function collectRegistrationFields() {
     } else {
       fields[el.dataset.regName] = el.value.trim();
     }
+  });
+  // Tanggal lahir: gabungkan tiga dropdown jadi ISO YYYY-MM-DD
+  // dengan nama field aslinya, apa pun isi hidden input-nya.
+  const birthNames = new Set();
+  $$("#member-result [data-reg-birth-name]").forEach((el) =>
+    birthNames.add(el.dataset.regBirthName));
+  birthNames.forEach((name) => {
+    const p = birthdatePartsOf(name);
+    fields[name] = birthdateIso(p.tanggal, p.bulan, p.tahun);
   });
   return fields;
 }
@@ -2619,6 +2709,15 @@ function wireRegistrationForm(data) {
   const btnLanjut = $("#btn-lanjut-daftar");
   if (btnLanjut) btnLanjut.addEventListener("click", openLanjutDaftarLotte);
   $$("#member-result [data-reg-level]").forEach(attachRegLevelChange);
+  $$("#member-result [data-reg-birth-name]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const name = el.dataset.regBirthName;
+      const p = birthdatePartsOf(name);
+      const hidden = document.querySelector(
+        '#member-result [data-reg-name="' + CSS.escape(name) + '"]');
+      if (hidden) hidden.value = birthdateIso(p.tanggal, p.bulan, p.tahun);
+    });
+  });
   const tipeBisnis = regElByRole("tipe_bisnis");
   const jenisUsaha = regElByRole("jenis_usaha");
   if (tipeBisnis && jenisUsaha) {
@@ -2658,11 +2757,27 @@ async function handleDaftarMember(data) {
   if (!snap) { toast("Cek Member lagi dulu sebelum daftar.", true); return; }
   const rf = data.registrationForm;
   const current = collectRegistrationFields();
+  // Tanggal lahir tidak valid (mis. 31 Februari) ditolak sebelum submit.
+  for (const f of rf?.fields || []) {
+    if (!isBirthdateRegField(f)) continue;
+    const p = birthdatePartsOf(f.name);
+    const sebagian = !!(p.tanggal || p.bulan || p.tahun);
+    if (sebagian && !isValidBirthdateParts(p.tanggal, p.bulan, p.tahun)) {
+      toast("Tanggal lahir tidak valid. Periksa tanggal, bulan, dan tahunnya.", true);
+      const first = document.querySelector(
+        '#member-result [data-reg-birth-name="' + CSS.escape(f.name) +
+        '"][data-reg-birth-part="tanggal"]');
+      if (first) first.focus();
+      return;
+    }
+  }
   // Validasi required lokal sebelum invoke.
   const missing = (rf?.fields || []).filter((f) =>
-    !f.readonly && f.required && !String(current[f.name] ?? "").trim());
+    (!f.readonly || isBirthdateRegField(f)) && f.required &&
+    !String(current[f.name] ?? "").trim());
   if (missing.length) {
-    toast("Isi dulu: " + missing.map((f) => f.label).join(", "), true);
+    toast("Isi dulu: " + missing.map((f) =>
+      isBirthdateRegField(f) ? "Ulang Tahun Anda" : f.label).join(", "), true);
     const first = document.querySelector(
       '#member-result [data-reg-name="' + CSS.escape(missing[0].name) + '"]');
     if (first) first.focus();
@@ -2679,7 +2794,8 @@ async function handleDaftarMember(data) {
   state.memberBusy = true;
   const btn = $("#btn-daftar-member");
   if (btn) { btn.disabled = true; btn.textContent = "Mendaftarkan ke LottemartPoint…"; }
-  $$("#member-result [data-reg-name]").forEach((el) => { el.disabled = true; });
+  $$("#member-result [data-reg-name], #member-result [data-reg-birth-name]")
+    .forEach((el) => { el.disabled = true; });
   try {
     const { data: res, error } = await state.sb.functions.invoke("cek-member-lotte", {
       body: { mode: "register", phone: snap.phone, email: snap.email, consent: true, fields: merged }
