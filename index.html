@@ -2485,7 +2485,11 @@ function selectOptionsOf(el) {
    BEKASI, PONDOK MELATI, JATI RAHAYU). Kota dan kabupaten adalah
    pilihan terpisah (KOTA BEKASI vs BEKASI), jadi awalan KOTA hanya
    dipertahankan bila GPS memang menyebut kota; awalan Kabupaten
-   dibuang mengikuti label Lotte. Pemetaan ejaan hanya tiga nama
+   dibuang mengikuti label Lotte. Pengecualian DKI terverifikasi
+   2026-12-27: label Lotte tanpa KOTA (JAKARTA BARAT/PUSAT/SELATAN/
+   TIMUR/UTARA, KEPULAUAN SERIBU), jadi awalan KOTA dibuang khusus
+   nama-nama itu; KOTA BEKASI tetap dipertahankan. Pemetaan ejaan
+   hanya tiga nama
    kelurahan Pondok Melati yang terbukti dua kata di Lotte. */
 const LOTTE_WILAYAH_EJAAN = {
   JATIRAHAYU: "JATI RAHAYU",
@@ -2498,6 +2502,7 @@ function formatLotteManualWilayah(level, nama) {
   if (!s) return "";
   if (level === "kota") {
     s = s.replace(/^(KABUPATEN|KAB)\s+/, "");
+    s = s.replace(/^KOTA\s+(?=(?:JAKARTA\s+(?:BARAT|PUSAT|SELATAN|TIMUR|UTARA)|KEPULAUAN\s+SERIBU)$)/, "");
     return s;
   }
   if (level === "kecamatan" || level === "kelurahan") {
