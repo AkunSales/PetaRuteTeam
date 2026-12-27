@@ -556,8 +556,17 @@ function parseRegistrationOutcome(html, finalUrl = "", previousFieldNames = []) 
   if (/captcha|are you human|verify you are human|bot detection/i.test(text)) {
     throw new LotteLookupError("LOTTE_BLOCKED", "LottemartPoint meminta verifikasi tambahan. Coba lagi nanti atau daftar manual.");
   }
-  const nameMatch = text.match(/nama\s*:\s*([^\n]+)/i);
+  const nameMatch = text.match(/(?:nama|name)\s*:\s*([^\n]+)/i);
   const cardMatch = text.match(/(?:nomor\s*kartu|cust\.?\s*no\.?|card\s*no\.?)\s*:?\s*([0-9][0-9\s-]{5,})/i);
+  if (/data\s+tersimpan\s+dan\s+dikirim\s+ke\s+whatsapp\s+customer/i.test(text)) {
+    return {
+      status: "registered_pending",
+      custName: nameMatch ? cleanValue(nameMatch[1]) : "",
+      custNo: null,
+      level: null,
+      message: "Data tersimpan dan dikirim ke WhatsApp customer."
+    };
+  }
   const levelMatch = text.match(/level\s*:\s*([^\n]+)/i);
   const successText = /sudah\s+terdaftar|berhasil\s+(?:terdaftar|mendaftar|registrasi|dibuat)|pendaftaran\s+(?:berhasil|selesai)|selamat[^.\n]*member|registrasi\s+berhasil/i.test(text);
   if (successText && (cardMatch || /sudah\s+terdaftar|berhasil/i.test(text))) {
@@ -1260,7 +1269,7 @@ async function handleRequest(req) {
     auditId = claim.audit_id;
     const canvasserId = validateCanvasserId(claim.canvasser_id);
     const flow = await lookupAtLotte({ phone, email, canvasserId, mode, fields, level, parentValue });
-    const auditOutcomeValue = flow.kind === "registered" || flow.kind === "register_outcome" && flow.outcome.status === "registered" ? "registered" : flow.kind === "register_outcome" && flow.outcome.status === "unknown" ? "result_unparsed" : "unregistered";
+    const auditOutcomeValue = flow.kind === "registered" || flow.kind === "register_outcome" && (flow.outcome.status === "registered" || flow.outcome.status === "registered_pending") ? "registered" : flow.kind === "register_outcome" && flow.outcome.status === "unknown" ? "result_unparsed" : "unregistered";
     await admin.rpc("finish_member_lookup", {
       p_audit_id: auditId,
       p_outcome: auditOutcomeValue,
@@ -1312,6 +1321,19 @@ async function handleRequest(req) {
         message: outcome.message
       });
     }
+    if (outcome.status === "registered_pending") {
+      return json(req, 200, {
+        ok: true,
+        status: "registered_pending",
+        registeredVia: "register",
+        custName: outcome.custName,
+        custNo: null,
+        level: null,
+        suggestedFormat: "new_member",
+        bizNameSameAsCustName: true,
+        message: outcome.message
+      });
+    }
     return json(req, 200, {
       ok: true,
       status: outcome.status,
@@ -1355,4 +1377,5 @@ async function handleRequest(req) {
   }
 }
 var deno = globalThis.Deno;
-if (deno?.serve) deno.serve(handleRequest);
+if (deno?.serve)
+  deno.serve(handleRequest);

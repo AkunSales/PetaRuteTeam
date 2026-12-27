@@ -2710,6 +2710,18 @@ async function handleDaftarMember(data) {
         (res.level ? "<dt>Level</dt><dd>" + esc(res.level) + "</dd>" : "") +
         "</dl>Hasil kunjungan <strong style=\"display:inline\">New Member</strong>. " +
         "Biz. Name mengikuti Cust Name kecuali kamu menulis sendiri di laporan.");
+    } else if (res.status === "registered_pending") {
+      setHasil("new_member");
+      state.registerFields = {};
+      if (!$("#ci-nama").value.trim() && res.custName) $("#ci-nama").value = res.custName;
+      showMemberResult("ok",
+        "<strong>✅ Pendaftaran terkirim</strong>" +
+        esc(res.message || "Data tersimpan dan dikirim ke WhatsApp customer.") +
+        '<dl class="kv">' +
+        "<dt>Cust Name</dt><dd>" + esc(res.custName || "—") + "</dd>" +
+        "<dt>Cust No.</dt><dd>Belum tampil di web; menunggu dari WhatsApp/customer</dd>" +
+        "</dl>Hasil kunjungan <strong style=\"display:inline\">New Member</strong>. " +
+        "Biz. Name mengikuti Cust Name kecuali kamu menulis sendiri di laporan.");
     } else if (res.status === "next_step") {
       showRegistrationStep(res, "Satu tahap lagi");
     } else if (res.status === "register_error") {
