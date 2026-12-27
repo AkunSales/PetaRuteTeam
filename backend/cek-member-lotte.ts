@@ -882,6 +882,10 @@ type AddressAudit = {
     firstOptions: string[];
   }>;
   endpoints: AddressEndpoint[];
+  // Path script eksternal same-host yang ikut dipindai (tanpa query,
+  // tanpa isi). Bukti lapangan 2026-12-27: endpoint AJAX tidak ada di
+  // inline script, jadi script aplikasi eksternal harus ikut dibaca.
+  scripts: string[];
 };
 
 const ADDRESS_KEYWORDS = /kota|kecamatan|kelurahan|alamat|provinsi|region|wilayah|district|village|city|province|usaha|bisnis|retail|kategori|type2|type22/i;
@@ -924,12 +928,67 @@ function extractParamNames(windowText: string, url: string): string[] {
   return [...params].slice(0, 12);
 }
 
-function extractAddressEndpoints(html: string, baseUrl: string): AddressEndpoint[] {
+// Script eksternal yang jelas library: dilewati agar batas pindai
+// dipakai script aplikasi. Nama aplikasi (app/custom/main/register/
+// member/alamat/dll) tidak pernah cocok pola ini.
+const LIBRARY_SCRIPT_RE =
+  /(^|[-_.])(jquery|select2|bootstrap|popper|moment|lodash|underscore|sweetalert2?|datatables?|modernizr|html5shiv|chart|fontawesome|vue|react|angular)([-_.]|$)/i;
+
+const MAX_EXTERNAL_SCRIPTS = 12;
+
+// URL script eksternal <script src> same-host Lotte dari HTML
+// lanjutan. Host lain tidak pernah diambil; library jelas dilewati;
+// script yang namanya berbau aplikasi diprioritaskan sebelum batas.
+function extractExternalScriptUrls(html: string, baseUrl: string): string[] {
+  const lotteHost = new URL(LOTTE_FORM_URL).hostname;
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const tagRe = /<script\b([^>]*)>/gi;
+  let tm: RegExpExecArray | null;
+  while ((tm = tagRe.exec(html)) !== null) {
+    const attrs = parseAttrs("<script" + tm[1] + ">");
+    const src = (attrs.src ?? "").trim();
+    if (!src || src.startsWith("data:") || src.startsWith("javascript:")) continue;
+    let abs: URL;
+    try {
+      abs = new URL(src, baseUrl);
+    } catch {
+      continue;
+    }
+    if (abs.protocol !== "https:" && abs.protocol !== "http:") continue;
+    if (abs.hostname !== lotteHost) continue;
+    const basename = abs.pathname.split("/").pop() ?? "";
+    if (LIBRARY_SCRIPT_RE.test(basename)) continue;
+    const key = abs.toString();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push(key);
+  }
+  const appScore = (u: string) =>
+    /app|custom|main|register|member|canvass|alamat|wilayah|usaha|form|script/i
+        .test(new URL(u).pathname)
+      ? 0
+      : 1;
+  return found
+    .map((u, i) => ({ u, i }))
+    .sort((a, b) => appScore(a.u) - appScore(b.u) || a.i - b.i)
+    .slice(0, MAX_EXTERNAL_SCRIPTS)
+    .map((x) => x.u);
+}
+
+function extractAddressEndpoints(
+  html: string,
+  baseUrl: string,
+  extraScripts: string[] = [],
+): AddressEndpoint[] {
   const scripts: string[] = [];
   const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
   let sm: RegExpExecArray | null;
   while ((sm = scriptRe.exec(html)) !== null) {
     if (sm[1].trim()) scripts.push(sm[1]);
+  }
+  for (const extra of extraScripts) {
+    if (extra && extra.trim()) scripts.push(extra);
   }
   const found = new Map<string, AddressEndpoint>();
   const consider = (rawUrl: string, method: string, windowText: string) => {
@@ -991,6 +1050,14 @@ function extractAddressEndpoints(html: string, baseUrl: string): AddressEndpoint
       const methodMatch = windowText.match(/\b(?:type|method)\s*:\s*['"](GET|POST)['"]/i);
       consider(um[2], methodMatch ? methodMatch[1].toUpperCase() : "GET", windowText);
     }
+    // Pola variabel: var urlKota = '/wilayah/kota'; $.ajax({url: urlKota})
+    const assignRe = /\b[\w$]*(?:url|endpoint)[\w$]*\s*=\s*(['"`])((?:(?!\1)[\s\S])*?)\1/gi;
+    let am2: RegExpExecArray | null;
+    while ((am2 = assignRe.exec(script)) !== null) {
+      const windowText = script.slice(Math.max(0, am2.index - 200), am2.index + 800);
+      const methodMatch = windowText.match(/\b(?:type|method)\s*:\s*['"](GET|POST)['"]/i);
+      consider(am2[2], methodMatch ? methodMatch[1].toUpperCase() : "GET", windowText);
+    }
   }
   return [...found.values()].slice(0, 20);
 }
@@ -999,6 +1066,8 @@ function buildAddressAudit(
   html: string,
   form: ParsedForm | null,
   baseUrl: string,
+  extraScripts: string[] = [],
+  scannedScriptUrls: string[] = [],
 ): AddressAudit {
   let selectIndex = 0;
   const selects = (form?.fields ?? [])
@@ -1014,7 +1083,17 @@ function buildAddressAudit(
         firstOptions: f.options.slice(0, 3).map((o) => o.label || o.value),
       };
     });
-  return { selects, endpoints: extractAddressEndpoints(html, baseUrl) };
+  return {
+    selects,
+    endpoints: extractAddressEndpoints(html, baseUrl, extraScripts),
+    scripts: scannedScriptUrls.map((u) => {
+      try {
+        return new URL(u).pathname;
+      } catch {
+        return u;
+      }
+    }),
+  };
 }
 
 function chooseAddressEndpoint(
@@ -1121,7 +1200,6 @@ function parseAddressOptions(text: string): AddressOption[] {
   }
   return [];
 }
-
 
 // Edge Function: cek-member-lotte
 // Check-in Peta Rute Tim -> backend ini -> LottemartPoint -> hasil ringkas.
@@ -1264,6 +1342,53 @@ async function postForm(
   return res;
 }
 
+// Script eksternal same-host dari HTML lanjutan: endpoint AJAX
+// alamat/usaha terbukti tidak ada di inline script (audit lapangan
+// 2026-12-27), jadi script aplikasi ikut dibaca dengan cookie sesi
+// yang sama. Batas jumlah dari extractExternalScriptUrls, batas
+// ukuran per file di sini; gagal satu file tidak menggagalkan flow.
+const MAX_SCRIPT_BYTES = 512 * 1024;
+
+async function fetchExternalScripts(
+  jar: CookieJar,
+  html: string,
+  baseUrl: string,
+): Promise<{ texts: string[]; scanned: string[] }> {
+  const urls = extractExternalScriptUrls(html, baseUrl);
+  const cookie = jar.header();
+  const results = await Promise.allSettled(urls.map(async (url) => {
+    const res = await fetchWithTimeout(url, {
+      method: "GET",
+      headers: {
+        ...BROWSER_HEADERS,
+        "Accept": "application/javascript, text/javascript, */*",
+        "Referer": baseUrl,
+        ...(cookie ? { "Cookie": cookie } : {}),
+      },
+      redirect: "follow",
+    });
+    jar.absorb(res.headers);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    // Redirect keluar host Lotte: isinya tidak dipakai.
+    if (new URL(res.url || url).hostname !== new URL(LOTTE_FORM_URL).hostname) {
+      throw new Error("redirect keluar host");
+    }
+    const declared = Number(res.headers.get("content-length") ?? "0");
+    if (declared > MAX_SCRIPT_BYTES * 4) throw new Error("script terlalu besar");
+    const text = await res.text();
+    return text.slice(0, MAX_SCRIPT_BYTES);
+  }));
+  const texts: string[] = [];
+  const scanned: string[] = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") {
+      texts.push(r.value);
+      scanned.push(urls[i]);
+    }
+  });
+  return { texts, scanned };
+}
+
 // Satu sesi cookie: GET form awal -> POST cek -> (mode register dan
 // belum terdaftar) POST form lanjutan. Backend stateless: frontend
 // menggabungkan fields tahap sebelumnya pada submit berikutnya,
@@ -1305,8 +1430,11 @@ async function lookupAtLotte(input: {
   );
   const continueRegistration = buildContinueRegistration(form, mapping, input);
   const registrationForm = continuation ? buildRegistrationForm(continuation) : null;
+  const external = await fetchExternalScripts(
+    jar, resultHtml, resultRes.url || form.action);
   const addressAudit = buildAddressAudit(
-    resultHtml, continuation, resultRes.url || form.action);
+    resultHtml, continuation, resultRes.url || form.action,
+    external.texts, external.scanned);
   if (input.mode === "address_options") {
     const level = input.level ?? "kota";
     const endpoint = chooseAddressEndpoint(addressAudit.endpoints, level);
