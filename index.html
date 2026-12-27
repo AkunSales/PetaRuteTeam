@@ -832,7 +832,10 @@ const state = {
   memberSnapshot: null, // {phone,email} persis saat Cek Member ditekan
   registerFields: {},   // isian form daftar tahap sebelumnya (tanpa OTP/password)
   jalanAutoSeq: 0,     // penanda request nama jalan terakhir (abaikan respons basi)
-  jalanCache: new Map() // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
+  jalanCache: new Map(), // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
+  alamatCache: new Map(), // "lat,lng" dibulatkan -> address Nominatim (alamat daftar)
+  regAddressSeq: 0,    // penanda cascading/GPS alamat terakhir (abaikan respons basi)
+  regAddressTouched: false // user sudah mengubah alamat manual: GPS jangan menimpa
 };
 
 /* ------------------------- util ------------------------- */
@@ -1967,47 +1970,105 @@ function openLanjutDaftarLotte() {
 function isSensitiveRegField(f) {
   return f.type === "password" || /otp|password|kata.?sandi|pin/i.test(f.name + " " + f.label);
 }
+function regAddressLevel(f, selectIndex) {
+  const h = [f.name, f.id, f.label, f.placeholder,
+    (f.options && f.options[0] && f.options[0].label) || ""].join(" ").toLowerCase();
+  if (/kode\s*pos|postal|zip/.test(h)) return "kode_pos";
+  if (/detail\s*alamat|alamat\s*lengkap/.test(h)) return "detail_alamat";
+  if (/kelurahan|desa\b|village/.test(h)) return "kelurahan";
+  if (/kecamatan|district/.test(h)) return "kecamatan";
+  if (/provinsi|province/.test(h)) return "provinsi";
+  if (/\bkota\b|kabupaten|city|regency/.test(h)) return "kota";
+  if (/pilih\s*alamat/.test(h)) return "provinsi";
+  if (f.type === "select" && /^-+>/.test(String(f.label || ""))) {
+    return ["provinsi", "kota", "kecamatan", "kelurahan"][selectIndex] || null;
+  }
+  return null;
+}
+const REG_ADDRESS_LABELS = {
+  provinsi: "Provinsi", kota: "Kota", kecamatan: "Kecamatan",
+  kelurahan: "Kelurahan", kode_pos: "Kode Pos", detail_alamat: "Detail Alamat"
+};
+function regFieldLabel(f, level) {
+  const raw = String(f.label || f.name || "").trim();
+  if (level && (/^-+>?\s*$/.test(raw) || /^pilih\s*(alamat|provinsi|kota|kecamatan|kelurahan)$/i.test(raw))) {
+    return REG_ADDRESS_LABELS[level];
+  }
+  return raw;
+}
+function addressAuditHtml(data) {
+  const audit = data && data.addressAudit;
+  if (!audit) return "";
+  const selects = (audit.selects || []).map((x) =>
+    "<li>" + esc(x.label || x.name) + " · name=" + esc(x.name || "-") +
+    " · id=" + esc(x.id || "-") + " · " + Number(x.optionCount || 0) + " pilihan" +
+    ((x.firstOptions && x.firstOptions.length)
+      ? " (" + x.firstOptions.map(esc).join(", ") + ")" : "") + "</li>").join("");
+  const endpoints = (audit.endpoints || []).map((e) =>
+    "<li>" + esc(e.method || "GET") + " " + esc(e.url || "") +
+    (e.level ? " · level " + esc(e.level) : "") +
+    " · params: " + esc((e.params || []).join(", ") || "-") + "</li>").join("");
+  return '<details class="reg-audit"><summary>Audit alamat (untuk screenshot)</summary>' +
+    "<p><strong>Dropdown:</strong></p><ul>" + (selects || "<li>tidak ada</li>") + "</ul>" +
+    "<p><strong>Endpoint AJAX terdeteksi:</strong></p><ul>" +
+    (endpoints || "<li>belum terdeteksi</li>") + "</ul></details>";
+}
 function registrationFormHtml(data) {
   const rf = data.registrationForm;
   if (!rf || !Array.isArray(rf.fields)) return "";
   const fillable = rf.fields.filter((f) => !f.readonly);
   if (!fillable.length) return "";
   let html = '<div class="reg-form">';
+  let selectIndex = 0;
   for (const f of fillable) {
+    const level = regAddressLevel(f, selectIndex);
+    if (f.type === "select" && level) selectIndex++;
     const id = "reg-" + f.name.replace(/[^a-zA-Z0-9_-]/g, "_");
     const saved = state.registerFields[f.name];
     const val = saved !== undefined ? saved : (f.value || "");
     const req = f.required ? ' <span aria-hidden="true">*</span>' : "";
-    html += '<div class="reg-field"><label for="' + id + '">' + esc(f.label) + req + "</label>";
-    if (f.type === "select" && Array.isArray(f.options) && f.options.length) {
-      html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' +
+    const levelAttr = level ? ' data-reg-level="' + level + '"' : "";
+    html += '<div class="reg-field"><label for="' + id + '">' +
+      esc(regFieldLabel(f, level)) + req + "</label>";
+    if (f.type === "select") {
+      const options = Array.isArray(f.options) ? f.options : [];
+      html += '<select id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
         (f.required ? " required" : "") + ">";
-      for (const o of f.options) {
+      if (!options.length) {
+        html += '<option value="">Pilih ' + esc(REG_ADDRESS_LABELS[level] || "wilayah") + "</option>";
+      }
+      for (const o of options) {
         html += '<option value="' + esc(o.value) + '"' +
           (String(o.value) === String(val) ? " selected" : "") + ">" +
           esc(o.label || o.value) + "</option>";
       }
       html += "</select>";
+      if (f.optionsMissing) {
+        html += '<p class="hint" data-reg-hint="' + esc(f.name) + '">Pilihan ' +
+          esc((REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase()) +
+          " dimuat setelah wilayah induknya dipilih.</p>";
+      }
     } else if (f.type === "textarea") {
-      html += '<textarea id="' + id + '" data-reg-name="' + esc(f.name) + '" rows="2"' +
-        (f.required ? " required" : "") + ">" + esc(val) + "</textarea>";
+      html += '<textarea id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+        ' rows="2"' + (f.required ? " required" : "") + ">" + esc(val) + "</textarea>";
     } else if (f.type === "checkbox") {
-      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) +
-        '" type="checkbox" value="' + esc(f.value || "on") + '"' +
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+        ' type="checkbox" value="' + esc(f.value || "on") + '"' +
         (val ? " checked" : "") + ">";
     } else {
       const type = ["date", "email", "tel", "number", "password"].includes(f.type)
         ? f.type : "text";
-      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) +
-        '" type="' + type + '" value="' + esc(isSensitiveRegField(f) ? "" : val) + '"' +
+      html += '<input id="' + id + '" data-reg-name="' + esc(f.name) + '"' + levelAttr +
+        ' type="' + type + '" value="' + esc(isSensitiveRegField(f) ? "" : val) + '"' +
         (f.required ? " required" : "") + ' autocomplete="off">';
-      if (f.optionsMissing) {
-        html += '<p class="hint">Pilihan wilayah ini biasanya dimuat otomatis di situs Lotte; ' +
-          "tulis nama wilayahnya di sini.</p>";
-      }
+    }
+    if (/referr?al|reff/i.test(f.name + " " + f.label) && String(f.value || "").trim()) {
+      html += '<p class="hint">Referral terisi otomatis dari ID canvasser.</p>';
     }
     html += "</div>";
   }
+  html += '<p class="hint" id="reg-address-status" role="status" aria-live="polite"></p>';
+  html += addressAuditHtml(data);
   html += '<button type="button" id="btn-daftar-member" class="btn btn-primary mt" ' +
     'style="width:100%;min-height:52px">Daftarkan Member</button></div>';
   return html;
@@ -2023,11 +2084,199 @@ function collectRegistrationFields() {
   });
   return fields;
 }
+/* Alamat berjenjang: cascading provinsi->kota->kecamatan->kelurahan
+   lewat backend mode address_options (endpoint AJAX Lotte terdeteksi
+   dari HTML lanjutan; tidak ditebak). Plus alamat otomatis dari titik
+   GPS check-in via Nominatim. Semua tetap bisa diubah manual. */
+function regElByLevel(level) {
+  return document.querySelector('#member-result [data-reg-level="' + level + '"]');
+}
+function setRegAddressStatus(msg) {
+  const el = $("#reg-address-status");
+  if (el) el.textContent = msg;
+}
+function fillRegSelect(el, options, placeholder) {
+  const prev = el.value;
+  el.innerHTML = '<option value="">' + esc(placeholder) + "</option>" +
+    options.map((o) => '<option value="' + esc(o.value) + '">' +
+      esc(o.label || o.value) + "</option>").join("");
+  if (prev && options.some((o) => String(o.value) === String(prev))) el.value = prev;
+}
+function regSelectToText(el, level) {
+  // Endpoint tidak terdeteksi/gagal: jangan kunci user, jadikan teks bebas.
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = el.id;
+  input.dataset.regName = el.dataset.regName;
+  input.dataset.regLevel = level;
+  input.autocomplete = "off";
+  input.placeholder = "Tulis nama " + (REG_ADDRESS_LABELS[level] || "wilayah").toLowerCase();
+  el.replaceWith(input);
+  return input;
+}
+async function loadAddressOptions(level, parentValue) {
+  const snap = state.memberSnapshot;
+  const target = regElByLevel(level);
+  if (!snap || !target || target.tagName !== "SELECT") return null;
+  const seq = ++state.regAddressSeq;
+  target.disabled = true;
+  setRegAddressStatus("Memuat pilihan " + REG_ADDRESS_LABELS[level].toLowerCase() + "…");
+  try {
+    const { data, error } = await state.sb.functions.invoke("cek-member-lotte", {
+      body: { mode: "address_options", level, parentValue,
+              phone: snap.phone, email: snap.email, consent: true }
+    });
+    if (seq !== state.regAddressSeq) return null; // respons basi
+    if (error || !data || data.ok !== true || !Array.isArray(data.options)) {
+      const err = await memberErrorMessage(data, error);
+      if (data && data.addressAudit && state.memberResult) {
+        state.memberResult.addressAudit = data.addressAudit;
+      }
+      regSelectToText(target, level);
+      setRegAddressStatus("Pilihan " + REG_ADDRESS_LABELS[level].toLowerCase() +
+        " belum bisa dimuat otomatis (" + err.message + ") Tulis nama wilayahnya manual.");
+      return null;
+    }
+    fillRegSelect(target, data.options, "Pilih " + REG_ADDRESS_LABELS[level]);
+    setRegAddressStatus("");
+    return data.options;
+  } catch (err) {
+    if (seq !== state.regAddressSeq) return null;
+    regSelectToText(target, level);
+    setRegAddressStatus("Pilihan " + REG_ADDRESS_LABELS[level].toLowerCase() +
+      " gagal dimuat. Tulis nama wilayahnya manual.");
+    return null;
+  } finally {
+    const now = regElByLevel(level);
+    if (now) now.disabled = false;
+  }
+}
+const REG_CASCADE = { provinsi: "kota", kota: "kecamatan", kecamatan: "kelurahan" };
+function resetRegDownstream(level) {
+  const order = ["provinsi", "kota", "kecamatan", "kelurahan"];
+  for (const lv of order.slice(order.indexOf(level) + 1)) {
+    const el = regElByLevel(lv);
+    if (el && el.tagName === "SELECT") {
+      el.innerHTML = '<option value="">Pilih ' + REG_ADDRESS_LABELS[lv] + "</option>";
+    } else if (el) {
+      el.value = "";
+    }
+  }
+}
+async function onRegAddressChange(level, manual) {
+  if (manual) state.regAddressTouched = true;
+  const next = REG_CASCADE[level];
+  if (!next) return;
+  const el = regElByLevel(level);
+  resetRegDownstream(level);
+  if (el && el.value) await loadAddressOptions(next, el.value);
+}
+function normalizeWilayah(nama) {
+  return String(nama || "").toUpperCase()
+    .replace(/[.,]/g, " ")
+    .replace(/\b(DAERAH KHUSUS IBUKOTA|DAERAH KHUSUS|DKI|KOTA ADMINISTRASI|KABUPATEN ADMINISTRASI|KOTA|KABUPATEN|KAB|PROVINSI)\b/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function matchWilayahOption(options, candidates) {
+  const wanted = candidates.filter(Boolean).map(normalizeWilayah).filter(Boolean);
+  if (!wanted.length || !options.length) return null;
+  for (const w of wanted) {
+    const exact = options.find((o) => normalizeWilayah(o.label || o.value) === w);
+    if (exact) return exact;
+  }
+  for (const w of wanted) {
+    const partial = options.find((o) => {
+      const n = normalizeWilayah(o.label || o.value);
+      return n && (n.includes(w) || w.includes(n));
+    });
+    if (partial) return partial;
+  }
+  return null;
+}
+function selectOptionsOf(el) {
+  return [...el.options].map((o) => ({ value: o.value, label: o.textContent }));
+}
+async function alamatOtomatisDariGps() {
+  const checkin = state.checkin;
+  if (!checkin || checkin.lat == null || checkin.lng == null ||
+      checkin.sumberKoordinat === "tengah-peta") return;
+  if (!regElByLevel("provinsi")) return;
+  if (state.regAddressTouched) return; // sudah diubah manual: jangan timpa
+  const kunci = checkin.lat.toFixed(4) + "," + checkin.lng.toFixed(4);
+  let address = state.alamatCache.get(kunci);
+  if (!address) {
+    try {
+      const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2" +
+        "&lat=" + encodeURIComponent(checkin.lat) +
+        "&lon=" + encodeURIComponent(checkin.lng) +
+        "&zoom=18&addressdetails=1&accept-language=id";
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(url, { headers: { "Accept": "application/json" },
+                                       signal: controller.signal });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        address = (data && data.address) || null;
+      } finally { clearTimeout(timer); }
+    } catch (e) { address = null; }
+    if (address) state.alamatCache.set(kunci, address);
+  }
+  if (!address || state.regAddressTouched) {
+    if (!address) setRegAddressStatus("Alamat otomatis dari GPS gagal; pilih wilayah manual.");
+    return;
+  }
+  let cocok = 0;
+  const steps = [
+    ["provinsi", [address.state, address.province, address.region]],
+    ["kota", [address.city, address.county, address.municipality, address.town]],
+    ["kecamatan", [address.suburb, address.city_district, address.district, address.borough]],
+    ["kelurahan", [address.village, address.neighbourhood, address.suburb, address.hamlet]]
+  ];
+  for (const [level, candidates] of steps) {
+    const el = regElByLevel(level);
+    if (!el) continue;
+    if (el.tagName !== "SELECT") {
+      const nama = candidates.find(Boolean);
+      if (nama && !el.value) { el.value = nama; cocok++; }
+      continue;
+    }
+    if (level !== "provinsi" && el.options.length <= 1) {
+      const parent = regElByLevel(steps[steps.findIndex((x) => x[0] === level) - 1][0]);
+      if (!parent || !parent.value) break;
+      const loaded = await loadAddressOptions(level, parent.value);
+      if (!loaded) break;
+    }
+    const hit = matchWilayahOption(selectOptionsOf(el), candidates);
+    if (!hit) break;
+    el.value = hit.value;
+    cocok++;
+  }
+  const kodePos = regElByLevel("kode_pos");
+  if (kodePos && address.postcode && !kodePos.value) kodePos.value = address.postcode;
+  const detail = regElByLevel("detail_alamat");
+  const jalan = $("#ci-jalan") ? $("#ci-jalan").value.trim() : "";
+  if (detail && jalan && !detail.value) detail.value = jalan;
+  setRegAddressStatus(cocok >= 3
+    ? "Alamat terisi otomatis dari titik GPS. Periksa lagi, tetap bisa diubah manual."
+    : cocok > 0
+      ? "Alamat otomatis dari GPS baru cocok sebagian. Lengkapi sisanya manual."
+      : "Alamat otomatis dari GPS tidak cocok dengan pilihan Lotte. Pilih wilayah manual.");
+}
 function wireRegistrationForm(data) {
   const btn = $("#btn-daftar-member");
   if (btn) btn.addEventListener("click", () => handleDaftarMember(data));
   const btnLanjut = $("#btn-lanjut-daftar");
   if (btnLanjut) btnLanjut.addEventListener("click", openLanjutDaftarLotte);
+  $$("#member-result [data-reg-level]").forEach((el) => {
+    el.addEventListener("change", () => {
+      if (REG_CASCADE[el.dataset.regLevel]) {
+        onRegAddressChange(el.dataset.regLevel, true);
+      } else {
+        state.regAddressTouched = true;
+      }
+    });
+  });
 }
 function showRegistrationStep(data, heading) {
   const bisaTab = !!(data.continueRegistration && state.canvasserId);
@@ -2039,6 +2288,9 @@ function showRegistrationStep(data, heading) {
       ? '<br><button type="button" id="btn-lanjut-daftar" class="btn btn-ghost mt" style="width:100%">Cadangan: daftar di tab Lotte</button>'
       : ""));
   wireRegistrationForm(data);
+  if (data.status === "unregistered" || data.registrationForm) {
+    alamatOtomatisDariGps();
+  }
 }
 async function handleDaftarMember(data) {
   if (state.memberBusy) return;
@@ -2143,6 +2395,8 @@ async function handleCekMember() {
   state.memberBusy = true;
   state.memberResult = null;
   state.registerFields = {};
+  state.regAddressTouched = false;
+  state.regAddressSeq++;
   state.memberSnapshot = { phone, email };
   btn.disabled = true;
   btn.textContent = "Mengecek ke LottemartPoint…";
@@ -2322,6 +2576,7 @@ async function isiJalanDariGps() {
       return;
     }
     state.jalanCache.set(kunciCache, jalan);
+    if (data && data.address) state.alamatCache.set(kunciCache, data.address);
     terapkan(jalan);
   } catch (e) {
     // Gagal/timeout tidak memblokir check-in.
