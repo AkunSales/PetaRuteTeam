@@ -513,8 +513,12 @@ function buildRegistrationBody(form, fields) {
   for (const f of form.fields) {
     if (!f.name || f.disabled)
       continue;
-    if (f.type === "hidden" || f.readonly) {
+    if (f.type === "hidden") {
       body.set(f.name, f.value);
+      continue;
+    }
+    if (f.readonly) {
+      body.set(f.name, fields[f.name] !== undefined ? normalizeRegistrationValue(f, fields[f.name]) : f.value);
       continue;
     }
     if (NON_FILLABLE.includes(f.type))
