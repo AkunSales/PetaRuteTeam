@@ -59,7 +59,7 @@
   .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px rgba(15,35,55,.12)}
   label{display:block;font-weight:700;margin:14px 0 6px}
   label:first-of-type{margin-top:0}
-  input[type="text"],input[type="tel"],input[type="password"],input[type="search"],select,textarea{
+  input[type="text"],input[type="tel"],input[type="email"],input[type="password"],input[type="search"],select,textarea{
     width:100%;padding:14px;border:1.5px solid var(--line);border-radius:12px;
     font:inherit;background:#fff;color:var(--ink);min-height:52px;
   }
@@ -209,18 +209,19 @@
     display:flex;gap:7px;
   }
   .action-bar button{
-    border:0;border-radius:13px;min-height:56px;font-weight:900;font-size:15px;
-    display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;
-    background:#eef2f6;color:var(--ink);white-space:nowrap;
+    border:0;border-radius:13px;min-height:56px;font-weight:900;font-size:13.5px;
+    display:flex;align-items:center;justify-content:center;gap:4px;padding:10px 4px;
+    background:#eef2f6;color:var(--ink);white-space:nowrap;min-width:0;
   }
   .action-bar .fab-checkin{
-    flex:1.5;background:var(--brand);color:#fff;font-size:16px;
+    flex:1.35;background:var(--brand);color:#fff;font-size:15px;
     box-shadow:0 8px 20px rgba(11,90,84,.35);
   }
   .action-bar .fab-checkin:active{background:var(--brand-dark)}
   .action-bar #mode-brush{flex:1}
   .action-bar #mode-brush[aria-pressed="true"]{background:var(--brand);color:#fff}
-  .action-bar #btn-filter{flex:.85}
+  .action-bar #btn-filter{flex:.8}
+  .action-bar #btn-profil{flex:.8}
 
   /* Toolbar brush ringkas: dua baris ramping di bawah */
   .brush-panel{
@@ -324,6 +325,35 @@
     font-weight:800;padding:12px 8px;color:var(--ink);
   }
   .result-grid button[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft)}
+  /* Cek member Lotte di check-in + tab Profil */
+  .member-box{
+    border:1.5px solid var(--line);border-radius:16px;padding:14px;margin-top:18px;
+    background:#fbfcfd;
+  }
+  .member-box h3{margin:0 0 4px;font-size:16px}
+  .member-box label:first-of-type{margin-top:10px}
+  .consent-row{
+    display:flex;gap:11px;align-items:flex-start;margin-top:14px;
+    font-weight:600;line-height:1.5;cursor:pointer;
+  }
+  .consent-row input[type="checkbox"]{
+    width:26px;height:26px;flex:0 0 auto;margin:1px 0 0;accent-color:var(--brand);
+  }
+  .member-result{border-radius:14px;padding:14px;line-height:1.55;margin-top:14px}
+  .member-result.ok{background:var(--brand-soft);color:var(--brand-dark)}
+  .member-result.warn{background:var(--warn-soft);color:#713f12}
+  .member-result.err{background:var(--danger-soft);color:var(--danger)}
+  .member-result strong{display:block;font-size:16px;margin-bottom:2px}
+  .member-result .kv{margin:8px 0 0;grid-template-columns:96px 1fr}
+  .member-result .kv dt{color:inherit;opacity:.75}
+  .profile-id-current{
+    background:#eef2f6;border-radius:12px;padding:12px 14px;line-height:1.5;margin-bottom:6px;
+  }
+  .profile-id-current .masked{font-weight:900;letter-spacing:.06em}
+  .form-ok{
+    background:var(--brand-soft);color:var(--brand-dark);border-radius:12px;
+    padding:12px 14px;line-height:1.5;margin:0 0 14px;font-weight:700;
+  }
   .list-item{
     display:flex;align-items:center;gap:12px;width:100%;text-align:left;
     border:1px solid var(--line);background:#fff;border-radius:14px;
@@ -475,6 +505,7 @@
     <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in</button>
     <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush</button>
     <button type="button" id="btn-filter" aria-haspopup="dialog">🎛️ Filter</button>
+    <button type="button" id="btn-profil" aria-haspopup="dialog">👤 Profil</button>
   </nav>
 
   <div id="brush-panel" class="brush-panel float-card" aria-label="Toolbar brush arsir">
@@ -557,6 +588,32 @@
     <label for="ci-telepon">Nomor telepon toko (kalau ada)</label>
     <input id="ci-telepon" type="tel" inputmode="tel" placeholder="Contoh: 0812 3456 7890">
 
+    <div class="member-box" aria-labelledby="member-title">
+      <h3 id="member-title">Cek member Lotte</h3>
+      <p class="hint" style="margin-top:0">ID canvasser otomatis memakai ID dari tab Profilmu. Di sini cukup isi nomor HP dan email customer/warung.</p>
+      <p class="note hidden" id="member-id-warning" style="margin:10px 0 0">
+        ID canvasser-mu belum diisi, jadi Cek Member belum bisa jalan.
+        <button type="button" id="btn-member-ke-profil" class="btn btn-ghost" style="width:100%;margin-top:10px;min-height:48px">Isi ID di tab Profil</button>
+      </p>
+
+      <label for="ci-member-phone">Nomor HP customer</label>
+      <input id="ci-member-phone" type="tel" inputmode="tel" autocomplete="off"
+             placeholder="Contoh: 0812 3456 7890">
+
+      <label for="ci-member-email">Email warung / customer</label>
+      <input id="ci-member-email" type="email" inputmode="email" autocomplete="off"
+             placeholder="Contoh: warung@contoh.id">
+      <p class="hint">⚠️ Email ini akan menjadi email login member bila nomor belum terdaftar dan pendaftaran dilanjutkan. Pastikan email milik customer/warung, bukan emailmu.</p>
+
+      <label class="consent-row" for="ci-member-consent">
+        <input id="ci-member-consent" type="checkbox">
+        <span>Customer setuju nomor dan emailnya dicek ke LottemartPoint.</span>
+      </label>
+
+      <button type="button" id="btn-cek-member" class="btn btn-primary mt">Cek Member</button>
+      <div id="member-result" class="member-result hidden" role="status" aria-live="polite"></div>
+    </div>
+
     <label>Hasil kunjungan</label>
     <div class="result-grid" role="group" aria-label="Hasil kunjungan">
       <button type="button" data-hasil="new_member" aria-pressed="false">🟢 New Member</button>
@@ -619,6 +676,35 @@
   <div id="admin-pending"></div>
   <h3 class="mt">User aktif</h3>
   <div id="admin-active"></div>
+</section>
+
+<!-- ================= PROFIL ================= -->
+<section id="sheet-profil" class="sheet" role="dialog" aria-modal="true" aria-labelledby="profil-title">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="profil-title">Profil saya</h2>
+    <button type="button" class="close-btn" data-close aria-label="Tutup profil">✕</button>
+  </div>
+
+  <dl class="kv">
+    <dt>Nama</dt><dd id="profil-nama">—</dd>
+    <dt>Nomor WA login</dt><dd id="profil-wa">—</dd>
+  </dl>
+
+  <p class="note hidden" id="profil-id-warning">
+    ⚠️ ID canvasser belum diisi. Cek Member di check-in belum bisa jalan sampai ID ini disimpan.
+  </p>
+  <p id="profil-message" class="form-ok hidden" role="status" aria-live="polite"></p>
+  <p id="profil-error" class="form-error hidden" role="alert"></p>
+
+  <form id="form-profil" novalidate>
+    <label for="profil-canvasser-id">ID canvasser saya</label>
+    <div class="profile-id-current hidden" id="profil-id-current"></div>
+    <input id="profil-canvasser-id" type="text" autocomplete="off" autocapitalize="characters"
+           spellcheck="false" maxlength="32" placeholder="Contoh: 12345678">
+    <p class="hint">ID ini dipakai otomatis setiap kamu menekan Cek Member saat check-in. Tiap canvasser mengisi ID-nya sendiri; ID yang salah membuat hasil canvassing tercatat ke orang lain.</p>
+    <button type="submit" id="btn-save-profil" class="btn btn-primary mt">Simpan ID canvasser</button>
+  </form>
 </section>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -696,7 +782,11 @@ const state = {
   liveRows: new Map(), // user_id -> baris lokasi_live yang boleh dibaca user ini (RLS)
   liveTimer: null,     // interval menyegarkan label "terakhir terlihat"
   authMode: "login",
-  busy: false
+  busy: false,
+  canvasserId: null,   // ID canvasser milik user login (canvasser_profiles)
+  canvasserIdLoaded: false,
+  memberBusy: false,   // Cek Member sedang jalan: cegah klik dobel
+  memberResult: null   // hasil cek member check-in yang sedang dibuka
 };
 
 /* ------------------------- util ------------------------- */
@@ -964,6 +1054,9 @@ async function doLogout() {
   if (state.liveLayer) state.liveLayer.clearLayers();
   state.user = null;
   state.profile = null;
+  state.canvasserId = null;
+  state.canvasserIdLoaded = false;
+  state.memberResult = null;
   state.profiles.clear();
   state.markers.clear();
   state.tokoCache.clear();
@@ -996,6 +1089,7 @@ async function enterApp() {
   // mengikuti sampai tombol target ditap sendiri.
   await loadLiveLocations();
   autoStartGps();
+  loadCanvasserId(); // untuk peringatan ID kosong di check-in; tidak memblokir peta
 }
 
 async function loadProfiles() {
@@ -1595,6 +1689,244 @@ function renderAdminLokasi() {
     }));
 }
 
+/* ------------------------- profil & cek member ------------------------- */
+
+// Tampilkan ID tersamar: hanya 3 karakter terakhir yang terlihat.
+function maskCanvasserId(id) {
+  const s = String(id || "");
+  if (s.length <= 3) return "•••";
+  return "•".repeat(Math.min(8, s.length - 3)) + s.slice(-3);
+}
+
+function renderCanvasserIdState() {
+  const has = !!state.canvasserId;
+  const current = $("#profil-id-current");
+  current.classList.toggle("hidden", !has);
+  if (has) {
+    current.innerHTML = 'ID tersimpan: <span class="masked">' +
+      esc(maskCanvasserId(state.canvasserId)) + "</span><br>" +
+      "Isi kolom di bawah hanya bila mau menggantinya.";
+    $("#profil-canvasser-id").placeholder = "ID baru (kosongkan bila tidak berubah)";
+  } else {
+    $("#profil-canvasser-id").placeholder = "Contoh: 12345678";
+  }
+  $("#profil-id-warning").classList.toggle("hidden", has || !state.canvasserIdLoaded);
+  $("#member-id-warning").classList.toggle("hidden", has || !state.canvasserIdLoaded);
+}
+
+async function loadCanvasserId() {
+  if (!state.sb || !state.user) return;
+  try {
+    const { data, error } = await state.sb
+      .from("canvasser_profiles")
+      .select("canvasser_id, updated_at")
+      .eq("user_id", state.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    state.canvasserId = data ? data.canvasser_id : null;
+    state.canvasserIdLoaded = true;
+  } catch (err) {
+    // Gagal baca (mis. tabel belum ada): jangan blokir peta, tapi
+    // jangan juga mengklaim ID kosong.
+    state.canvasserIdLoaded = false;
+  }
+  renderCanvasserIdState();
+}
+
+function profilMessage(msg, isError) {
+  const ok = $("#profil-message");
+  const err = $("#profil-error");
+  ok.classList.toggle("hidden", isError || !msg);
+  err.classList.toggle("hidden", !isError || !msg);
+  if (msg) (isError ? err : ok).textContent = msg;
+}
+
+async function openProfil() {
+  if (!state.profile) return;
+  $("#profil-nama").textContent = state.profile.nama || "—";
+  $("#profil-wa").textContent = state.profile.wa || "—";
+  $("#profil-canvasser-id").value = "";
+  profilMessage("", false);
+  renderCanvasserIdState();
+  openSheet("sheet-profil");
+  await loadCanvasserId();
+  renderCanvasserIdState();
+}
+$("#btn-profil").addEventListener("click", openProfil);
+$("#btn-member-ke-profil").addEventListener("click", openProfil);
+
+$("#form-profil").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("#profil-canvasser-id");
+  const idBaru = input.value.trim();
+  const btn = $("#btn-save-profil");
+  profilMessage("", false);
+
+  if (!idBaru) {
+    profilMessage(state.canvasserId
+      ? "Tidak ada perubahan. ID tersimpan tetap " + maskCanvasserId(state.canvasserId) + "."
+      : "Isi ID canvasser-mu dulu.", !state.canvasserId);
+    return;
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(idBaru)) {
+    profilMessage("ID canvasser tidak valid. Pakai 3–32 huruf/angka, boleh tanda - atau _.", true);
+    return;
+  }
+  if (state.canvasserId && idBaru === state.canvasserId) {
+    profilMessage("ID itu sudah tersimpan (" + maskCanvasserId(idBaru) + "). Tidak ada perubahan.", false);
+    input.value = "";
+    return;
+  }
+  if (state.canvasserId && !window.confirm(
+      "Ganti ID canvasser dari " + maskCanvasserId(state.canvasserId) +
+      " ke " + maskCanvasserId(idBaru) + "?\n\n" +
+      "Cek Member berikutnya akan tercatat memakai ID baru ini.")) {
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan…";
+  try {
+    const { error } = await state.sb
+      .from("canvasser_profiles")
+      .upsert(
+        { user_id: state.user.id, canvasser_id: idBaru },
+        { onConflict: "user_id" }
+      );
+    if (error) throw error;
+    state.canvasserId = idBaru;
+    state.canvasserIdLoaded = true;
+    input.value = "";
+    renderCanvasserIdState();
+    profilMessage("ID canvasser tersimpan (" + maskCanvasserId(idBaru) +
+      "). Cek Member di check-in sekarang memakai ID ini.", false);
+    toast("ID canvasser tersimpan.");
+  } catch (err) {
+    profilMessage(friendlyError(err, "ID canvasser gagal disimpan. Cek sinyal lalu coba lagi."), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan ID canvasser";
+  }
+});
+
+function showMemberResult(kind, html) {
+  const el = $("#member-result");
+  el.className = "member-result " + kind;
+  el.innerHTML = html;
+}
+
+// Error dari Edge Function: body JSON {ok:false,error:{code,message}}
+// bisa datang sebagai data, atau menempel di error.context (Response).
+async function memberErrorMessage(data, error) {
+  if (data && data.error && data.error.message) return data.error;
+  const ctx = error && error.context;
+  if (ctx && typeof ctx.clone === "function") {
+    try {
+      const body = await ctx.clone().json();
+      if (body && body.error && body.error.message) return body.error;
+    } catch (e) { /* body bukan JSON: pakai pesan umum di bawah */ }
+  }
+  return {
+    code: "NETWORK",
+    message: friendlyError(error, "Cek Member gagal. Cek sinyal lalu coba lagi.")
+  };
+}
+
+async function handleCekMember() {
+  if (state.memberBusy) return;
+  const phone = $("#ci-member-phone").value.trim();
+  const email = $("#ci-member-email").value.trim();
+  const consent = $("#ci-member-consent").checked;
+  const btn = $("#btn-cek-member");
+
+  if (phone.replace(/\D/g, "").length < 9) {
+    showMemberResult("err", "<strong>Nomor HP customer belum benar</strong>Isi nomor HP customer/warung dulu.");
+    $("#ci-member-phone").focus();
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showMemberResult("err", "<strong>Email belum benar</strong>Isi email warung/customer yang valid.");
+    $("#ci-member-email").focus();
+    return;
+  }
+  if (!consent) {
+    showMemberResult("err", "<strong>Persetujuan customer belum dicentang</strong>Minta persetujuan customer dulu, lalu centang kotaknya.");
+    $("#ci-member-consent").focus();
+    return;
+  }
+
+  state.memberBusy = true;
+  state.memberResult = null;
+  btn.disabled = true;
+  btn.textContent = "Mengecek ke LottemartPoint…";
+  ["#ci-member-phone", "#ci-member-email", "#ci-member-consent"]
+    .forEach((sel) => { $(sel).disabled = true; });
+  showMemberResult("warn", "<strong>Sedang mengecek…</strong>Tunggu sebentar, jangan tekan lagi.");
+
+  try {
+    // ID canvasser TIDAK dikirim dari sini: backend mengambilnya dari
+    // profil user yang sedang login.
+    const { data, error } = await state.sb.functions.invoke("cek-member-lotte", {
+      body: { phone, email, consent: true }
+    });
+
+    if (error || !data || data.ok !== true) {
+      const err = await memberErrorMessage(data, error);
+      if (err.code === "CANVASSER_ID_MISSING") {
+        state.canvasserId = null;
+        state.canvasserIdLoaded = true;
+        renderCanvasserIdState();
+      }
+      showMemberResult("err",
+        "<strong>Cek Member gagal</strong>" + esc(err.message) +
+        (err.code === "CANVASSER_ID_MISSING"
+          ? '<br><button type="button" id="btn-member-result-profil" class="btn btn-ghost mt" style="width:100%">Isi ID di tab Profil</button>'
+          : ""));
+      const keProfil = $("#btn-member-result-profil");
+      if (keProfil) keProfil.addEventListener("click", openProfil);
+      return;
+    }
+
+    state.memberResult = data;
+    if (data.status === "registered") {
+      setHasil("reactive");
+      if (!$("#ci-nama").value.trim() && data.custName) {
+        $("#ci-nama").value = data.custName;
+      }
+      if (!$("#ci-telepon").value.trim()) $("#ci-telepon").value = phone;
+      showMemberResult("ok",
+        "<strong>✅ Sudah terdaftar sebagai member</strong>" +
+        '<dl class="kv">' +
+        "<dt>Cust Name</dt><dd>" + esc(data.custName || "—") + "</dd>" +
+        "<dt>Cust No.</dt><dd>" + esc(data.custNo || "—") + "</dd>" +
+        (data.level ? "<dt>Level</dt><dd>" + esc(data.level) + "</dd>" : "") +
+        "</dl>Hasil kunjungan diatur ke <strong style=\"display:inline\">Reactive</strong>. " +
+        "Biz. Name mengikuti Cust Name kecuali kamu menulis sendiri di laporan.");
+    } else if (data.status === "unregistered") {
+      setHasil("new_member");
+      if (!$("#ci-telepon").value.trim()) $("#ci-telepon").value = phone;
+      showMemberResult("warn",
+        "<strong>Nomor belum terdaftar</strong>" +
+        esc(data.message || "Nomor ini belum menjadi member LottemartPoint.") +
+        "<br>Hasil kunjungan diatur ke <strong style=\"display:inline\">New Member</strong> " +
+        "(ubah ke Refuse bila customer menolak). Pendaftaran lanjutan tidak diteruskan otomatis dari sini.");
+    } else {
+      showMemberResult("err",
+        "<strong>Hasil tidak dikenali</strong>Backend menjawab status yang tidak dikenal. Coba lagi, atau cek manual di LottemartPoint.");
+    }
+  } catch (err) {
+    const e2 = await memberErrorMessage(null, err);
+    showMemberResult("err", "<strong>Cek Member gagal</strong>" + esc(e2.message));
+  } finally {
+    state.memberBusy = false;
+    btn.disabled = false;
+    btn.textContent = "Cek Member";
+    ["#ci-member-phone", "#ci-member-email", "#ci-member-consent"]
+      .forEach((sel) => { $(sel).disabled = false; });
+  }
+}
+$("#btn-cek-member").addEventListener("click", handleCekMember);
+
 /* ------------------------- check-in ------------------------- */
 
 function setHasil(hasil) {
@@ -1612,6 +1944,10 @@ function resetCheckinForm() {
   $("#dup-warning").classList.add("hidden");
   $("#dup-warning").innerHTML = "";
   $("#checkin-error").classList.add("hidden");
+  $("#member-result").className = "member-result hidden";
+  $("#member-result").innerHTML = "";
+  state.memberResult = null;
+  renderCanvasserIdState();
   state.fotoBlob = null;
   setHasil("dikunjungi");
   $("#btn-save-checkin").textContent = "Simpan check-in";
@@ -1630,6 +1966,7 @@ function openCheckin(existingToko) {
     $("#ci-nama").value = existingToko.nama;
     $("#ci-jalan").value = existingToko.jalan || "";
     $("#ci-telepon").value = existingToko.telepon || "";
+    $("#ci-member-phone").value = existingToko.telepon || "";
     $("#checkin-location-note").textContent =
       "Titik memakai lokasi pin toko ini. Hasil kunjunganmu tercatat atas nama " +
       state.profile.nama + ".";
