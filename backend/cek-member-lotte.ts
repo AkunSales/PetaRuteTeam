@@ -749,11 +749,11 @@ function extractAddressEndpoints(html, baseUrl, extraScripts = []) {
     }
   };
   for (const script of scripts) {
-    const callRe = /(\$\.ajax|\$\.getJSON|\$\.get|\$\.post|\.load|fetch)\s*\(/g;
+    const callRe = /(\$\.ajax|\$\.getJSON|\$\.get|\$\.post|\.load|fetch|\bgetJSON)\s*\(/g;
     let cm;
     while ((cm = callRe.exec(script)) !== null) {
       const rest = script.slice(cm.index + cm[0].length);
-      const nextCall = rest.search(/\$\.(ajax|getJSON|get|post)\s*\(|fetch\s*\(/);
+      const nextCall = rest.search(/\$\.(ajax|getJSON|get|post)\s*\(|fetch\s*\(|\bgetJSON\s*\(/);
       const windowEnd = nextCall >= 0 ? cm.index + cm[0].length + nextCall : cm.index + 700;
       const windowText = script.slice(cm.index, Math.min(windowEnd, cm.index + 700));
       const urlMatch = windowText.match(/\burl\s*:\s*(['"`])((?:(?!\1)[\s\S])*?)\1/) || windowText.match(/^[^('"`]*\(\s*(['"`])((?:(?!\1)[\s\S])*?)\1/);
@@ -1447,3 +1447,4 @@ async function handleRequest(req) {
 var deno = globalThis.Deno;
 if (deno?.serve)
   deno.serve(handleRequest);
+
