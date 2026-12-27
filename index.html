@@ -80,6 +80,9 @@
     padding:12px 14px;line-height:1.5;margin:0 0 14px;font-weight:600;
   }
   .mt{margin-top:16px}
+  #ci-jalan[readonly]{background:#eef2f6;color:var(--muted)}
+  .jalan-auto-row{margin-top:2px}
+  .jalan-auto-row .consent-row{margin-top:8px}
 
   /* ---------- Aplikasi peta: peta full-screen, kontrol melayang ---------- */
   #screen-app{position:fixed;inset:0;height:100dvh;overflow:hidden}
@@ -584,6 +587,13 @@
 
     <label for="ci-jalan">Nama jalan</label>
     <input id="ci-jalan" type="text" placeholder="Contoh: Jalan Raya Hankam" maxlength="160">
+    <div class="jalan-auto-row">
+      <label class="consent-row" for="ci-jalan-otomatis">
+        <input id="ci-jalan-otomatis" type="checkbox" checked>
+        <span>Nama jalan otomatis dari GPS</span>
+      </label>
+      <p class="hint" id="ci-jalan-status" role="status" aria-live="polite"></p>
+    </div>
 
     <label for="ci-telepon">Nomor telepon toko (kalau ada)</label>
     <input id="ci-telepon" type="tel" inputmode="tel" placeholder="Contoh: 0812 3456 7890">
@@ -786,7 +796,9 @@ const state = {
   canvasserId: null,   // ID canvasser milik user login (canvasser_profiles)
   canvasserIdLoaded: false,
   memberBusy: false,   // Cek Member sedang jalan: cegah klik dobel
-  memberResult: null   // hasil cek member check-in yang sedang dibuka
+  memberResult: null,  // hasil cek member check-in yang sedang dibuka
+  jalanAutoSeq: 0,     // penanda request nama jalan terakhir (abaikan respons basi)
+  jalanCache: new Map() // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
 };
 
 /* ------------------------- util ------------------------- */
@@ -1937,8 +1949,124 @@ function setHasil(hasil) {
 $$(".result-grid [data-hasil]").forEach((b) =>
   b.addEventListener("click", () => setHasil(b.dataset.hasil)));
 
+/* Nama jalan otomatis dari koordinat (reverse geocode OpenStreetMap Nominatim).
+   Centang "Nama jalan otomatis dari GPS" aktif: kolom terisi dari titik
+   koordinat check-in dan readonly. Centang dilepas: tulisan tetap ada dan
+   kolom terbuka untuk diubah manual. Dicentang lagi: isi ulang dari GPS
+   (menimpa tulisan manual — itu arti centangnya).
+   Request HANYA saat form dibuka dengan centang aktif atau saat centang
+   diaktifkan — bukan tiap gerakan GPS (kebijakan Nominatim). */
+
+function formatJalanDariAlamat(address) {
+  if (!address || typeof address !== "object") return "";
+  const jalan = address.road || address.pedestrian || address.footway ||
+    address.path || address.neighbourhood || address.suburb ||
+    address.village || address.hamlet || address.city_district || "";
+  const area = address.suburb || address.neighbourhood || address.village ||
+    address.hamlet || "";
+  let hasil = String(jalan).trim();
+  const areaBersih = String(area).trim();
+  if (hasil && areaBersih && areaBersih.toLowerCase() !== hasil.toLowerCase() &&
+      !hasil.toLowerCase().includes(areaBersih.toLowerCase())) {
+    hasil += ", " + areaBersih;
+  }
+  return hasil.slice(0, 160);
+}
+
+function setJalanStatus(msg) {
+  $("#ci-jalan-status").textContent = msg;
+}
+
+/* Samakan tampilan kolom + centang dengan mode otomatis/manual. */
+function terapkanModeJalanOtomatis(otomatis) {
+  $("#ci-jalan-otomatis").checked = !!otomatis;
+  $("#ci-jalan").readOnly = !!otomatis;
+  if (state.checkin) state.checkin.jalanOtomatis = !!otomatis;
+}
+
+async function isiJalanDariGps() {
+  const checkinRef = state.checkin;
+  if (!checkinRef || !checkinRef.jalanOtomatis) return; // mode manual: jangan sentuh
+  const input = $("#ci-jalan");
+  if (checkinRef.lat == null || checkinRef.lng == null ||
+      checkinRef.sumberKoordinat === "tengah-peta") {
+    setJalanStatus("Titik GPS belum terkunci, jadi nama jalan belum bisa diisi otomatis. Tunggu GPS terkunci, atau lepas centang untuk isi manual.");
+    return;
+  }
+
+  const seq = ++state.jalanAutoSeq;
+  const masihBerlaku = () =>
+    seq === state.jalanAutoSeq && state.checkin === checkinRef &&
+    checkinRef.jalanOtomatis && openSheetId === "sheet-checkin";
+  const terapkan = (jalan) => {
+    if (!masihBerlaku()) return;
+    input.value = jalan; // centang aktif memang berarti samakan dengan GPS
+    checkinRef.jalanAutoValue = jalan;
+    setJalanStatus("Terisi otomatis dari GPS. Lepas centang bila mau mengubahnya manual.");
+  };
+
+  const kunciCache = checkinRef.lat.toFixed(4) + "," + checkinRef.lng.toFixed(4);
+  if (state.jalanCache.has(kunciCache)) {
+    terapkan(state.jalanCache.get(kunciCache));
+    return;
+  }
+
+  setJalanStatus("Mencari nama jalan dari titik GPS…");
+  try {
+    const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2" +
+      "&lat=" + encodeURIComponent(checkinRef.lat) +
+      "&lon=" + encodeURIComponent(checkinRef.lng) +
+      "&zoom=18&addressdetails=1&accept-language=id";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let data;
+    try {
+      const res = await fetch(url, {
+        headers: { "Accept": "application/json" },
+        signal: controller.signal
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      data = await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+    const jalan = formatJalanDariAlamat(data && data.address);
+    if (!jalan) {
+      if (masihBerlaku()) {
+        setJalanStatus("Nama jalan tidak ditemukan untuk titik ini. Lepas centang untuk isi manual.");
+      }
+      return;
+    }
+    state.jalanCache.set(kunciCache, jalan);
+    terapkan(jalan);
+  } catch (e) {
+    // Gagal/timeout tidak memblokir check-in.
+    if (masihBerlaku()) {
+      setJalanStatus("Gagal mencari nama jalan (jaringan/layanan peta). Lepas centang untuk isi manual, atau lepas lalu centang lagi untuk mencoba lagi.");
+    }
+  }
+}
+
+$("#ci-jalan-otomatis").addEventListener("change", (e) => {
+  if (!state.checkin) return;
+  if (e.target.checked) {
+    terapkanModeJalanOtomatis(true);
+    isiJalanDariGps(); // isi ulang dari GPS sekarang, timpa tulisan manual
+  } else {
+    state.jalanAutoSeq++; // respons yang sedang jalan jadi basi
+    terapkanModeJalanOtomatis(false);
+    setJalanStatus("Mode manual: tulisan tetap ada, silakan diubah. Centang lagi untuk menyamakan dengan GPS.");
+  }
+});
+
 function resetCheckinForm() {
+  state.jalanAutoSeq++; // respons nama jalan form sebelumnya jadi basi
+  setJalanStatus("");
   $("#form-checkin").reset();
+  // Default check-in baru: centang otomatis aktif, kolom readonly.
+  // (openCheckin menyesuaikan lagi untuk toko existing yang jalannya tercatat.)
+  $("#ci-jalan-otomatis").checked = true;
+  $("#ci-jalan").readOnly = true;
   $("#ci-foto-preview").classList.remove("on");
   $("#ci-foto-preview").removeAttribute("src");
   $("#dup-warning").classList.add("hidden");
@@ -1959,7 +2087,13 @@ function openCheckin(existingToko) {
     lat: existingToko ? existingToko.lat : null,
     lng: existingToko ? existingToko.lng : null,
     tokoId: existingToko ? existingToko.id : null,
-    dupConfirmed: !!existingToko
+    dupConfirmed: !!existingToko,
+    sumberKoordinat: existingToko ? "pin" : null, // "gps" | "pin" | "tengah-peta"
+    // Toko existing yang jalannya sudah tercatat: centang nonaktif supaya
+    // jalan tercatat tidak tertimpa diam-diam; user bisa centang untuk
+    // menyamakan dengan titik pin/GPS sekarang.
+    jalanOtomatis: !(existingToko && existingToko.jalan),
+    jalanAutoValue: ""
   };
   if (existingToko) {
     $("#checkin-title").textContent = "Check-in: " + existingToko.nama;
@@ -1970,7 +2104,13 @@ function openCheckin(existingToko) {
     $("#checkin-location-note").textContent =
       "Titik memakai lokasi pin toko ini. Hasil kunjunganmu tercatat atas nama " +
       state.profile.nama + ".";
+    terapkanModeJalanOtomatis(state.checkin.jalanOtomatis);
     openSheet("sheet-checkin");
+    if (existingToko.jalan) {
+      setJalanStatus("Nama jalan tercatat untuk toko ini. Centang Nama jalan otomatis dari GPS bila mau menyamakannya dengan titik pin sekarang.");
+    } else {
+      isiJalanDariGps(); // jalan kosong: isi dari titik pin toko
+    }
     return;
   }
   $("#checkin-title").textContent = "Check-in kunjungan";
@@ -1978,21 +2118,30 @@ function openCheckin(existingToko) {
   if (state.myPos && Date.now() - state.myPos.at < 120000) {
     state.checkin.lat = state.myPos.lat;
     state.checkin.lng = state.myPos.lng;
+    state.checkin.sumberKoordinat = "gps";
     $("#checkin-location-note").textContent =
       "📍 Titik GPS terkunci dari Lokasi saya (akurasi ±" +
       Math.round(state.myPos.accuracy) + " m). Check-in tercatat atas nama " +
       state.profile.nama + ".";
     openSheet("sheet-checkin");
+    isiJalanDariGps();
     return;
   }
   $("#checkin-location-note").textContent = "Mengambil titik GPS…";
   openSheet("sheet-checkin");
+  setJalanStatus("Menunggu titik GPS terkunci untuk mengisi nama jalan…");
 
+  const checkinRef = state.checkin; // abaikan callback bila form sudah dibuka ulang
   const fallback = (msg) => {
+    if (state.checkin !== checkinRef) return;
     const c = state.map.getCenter();
     state.checkin.lat = c.lat;
     state.checkin.lng = c.lng;
+    state.checkin.sumberKoordinat = "tengah-peta"; // bukan GPS: jangan isi jalan otomatis
     $("#checkin-location-note").textContent = msg;
+    if (state.checkin.jalanOtomatis) {
+      setJalanStatus("Titik GPS belum terkunci, jadi nama jalan belum bisa diisi otomatis. Lepas centang untuk isi manual.");
+    }
   };
   if (!("geolocation" in navigator)) {
     fallback("HP/browser ini tidak mendukung GPS. Titik memakai tengah peta — geser peta ke lokasi warung sebelum membuka form lagi.");
@@ -2000,13 +2149,16 @@ function openCheckin(existingToko) {
   }
   navigator.geolocation.getCurrentPosition(
     (pos) => {
+      if (state.checkin !== checkinRef) return;
       state.checkin.lat = pos.coords.latitude;
       state.checkin.lng = pos.coords.longitude;
+      state.checkin.sumberKoordinat = "gps";
       $("#checkin-location-note").textContent =
         "📍 Titik GPS terkunci (akurasi ±" + Math.round(pos.coords.accuracy || 0) +
         " m). Check-in tercatat atas nama " + state.profile.nama + ".";
       state.map.flyTo([state.checkin.lat, state.checkin.lng],
                       Math.max(state.map.getZoom(), 17));
+      isiJalanDariGps();
     },
     () => fallback("GPS tidak bisa diambil (izin ditolak atau sinyal lemah). Titik memakai tengah peta — tutup form, geser peta ke lokasi warung, lalu check-in lagi. Atau izinkan lokasi di browser."),
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
