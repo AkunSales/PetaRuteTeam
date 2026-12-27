@@ -641,9 +641,18 @@
     <label for="ci-catatan">Catatan</label>
     <textarea id="ci-catatan" placeholder="Contoh: pemiliknya minta didatangi lagi minggu depan" maxlength="500"></textarea>
 
-    <label for="ci-foto">Foto warung</label>
-    <input id="ci-foto" type="file" accept="image/*" capture="environment">
-    <p class="hint">Foto otomatis dikecilkan sebelum diupload supaya hemat kuota.</p>
+    <label>Foto warung</label>
+    <div class="btn-row" style="margin-top:0">
+      <button type="button" id="btn-foto-kamera" class="btn btn-ghost">📷 Ambil Foto</button>
+      <button type="button" id="btn-foto-galeri" class="btn btn-ghost">🖼️ Pilih dari Galeri</button>
+    </div>
+    <input id="ci-foto-kamera" class="hidden" type="file" accept="image/*" capture="environment" aria-label="Ambil foto warung dengan kamera">
+    <input id="ci-foto-galeri" class="hidden" type="file" accept="image/*" aria-label="Pilih foto warung dari galeri">
+    <label class="consent-row" for="ci-foto-watermark">
+      <input id="ci-foto-watermark" type="checkbox" checked>
+      <span>Watermark timestamp (tanggal, koordinat, alamat)</span>
+    </label>
+    <p class="hint" id="ci-foto-status" role="status" aria-live="polite">Foto otomatis dikecilkan sebelum diupload supaya hemat kuota.</p>
     <img id="ci-foto-preview" class="photo-preview" alt="Pratinjau foto warung yang dipilih">
 
     <div id="dup-warning" class="dup-warning hidden" role="alert"></div>
@@ -810,6 +819,10 @@ const state = {
   checkin: null,       // {lat, lng, tokoId|null, dupConfirmed}
   hasil: "dikunjungi",
   fotoBlob: null,
+  fotoFile: null,      // file foto asli terpilih (untuk render ulang watermark)
+  fotoDipilihAt: null, // waktu foto dipilih, dipakai timestamp watermark
+  fotoSeq: 0,          // penanda proses foto terakhir (abaikan hasil basi)
+  fotoPreviewUrl: null,
   realtimeChannel: null,
   gpsWatchId: null,    // id watchPosition, null = GPS mati
   gpsFollow: false,    // peta mengikuti posisi saya
@@ -1491,6 +1504,9 @@ function onGpsPosition(pos) {
     lat: pos.coords.latitude,
     lng: pos.coords.longitude,
     accuracy: pos.coords.accuracy || 0,
+    heading: Number.isFinite(pos.coords.heading) ? pos.coords.heading : null,
+    altitude: Number.isFinite(pos.coords.altitude) ? pos.coords.altitude : null,
+    speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
     at: Date.now()
   };
   state.gpsMencari = false;
@@ -2932,6 +2948,14 @@ function resetCheckinForm() {
   $("#ci-jalan").readOnly = true;
   $("#ci-foto-preview").classList.remove("on");
   $("#ci-foto-preview").removeAttribute("src");
+  if (state.fotoPreviewUrl) URL.revokeObjectURL(state.fotoPreviewUrl);
+  state.fotoPreviewUrl = null;
+  state.fotoFile = null;
+  state.fotoDipilihAt = null;
+  state.fotoSeq++; // proses foto form sebelumnya jadi basi
+  $("#ci-foto-watermark").checked = true;
+  $("#ci-foto-status").textContent =
+    "Foto otomatis dikecilkan sebelum diupload supaya hemat kuota.";
   $("#dup-warning").classList.add("hidden");
   $("#dup-warning").innerHTML = "";
   $("#checkin-error").classList.add("hidden");
@@ -2983,6 +3007,9 @@ function openCheckin(existingToko) {
   if (state.myPos && Date.now() - state.myPos.at < 120000) {
     state.checkin.lat = state.myPos.lat;
     state.checkin.lng = state.myPos.lng;
+    state.checkin.heading = state.myPos.heading;
+    state.checkin.altitude = state.myPos.altitude;
+    state.checkin.speed = state.myPos.speed;
     state.checkin.sumberKoordinat = "gps";
     $("#checkin-location-note").textContent =
       "📍 Titik GPS terkunci dari Lokasi saya (akurasi ±" +
@@ -3017,6 +3044,9 @@ function openCheckin(existingToko) {
       if (state.checkin !== checkinRef) return;
       state.checkin.lat = pos.coords.latitude;
       state.checkin.lng = pos.coords.longitude;
+      state.checkin.heading = Number.isFinite(pos.coords.heading) ? pos.coords.heading : null;
+      state.checkin.altitude = Number.isFinite(pos.coords.altitude) ? pos.coords.altitude : null;
+      state.checkin.speed = Number.isFinite(pos.coords.speed) ? pos.coords.speed : null;
       state.checkin.sumberKoordinat = "gps";
       $("#checkin-location-note").textContent =
         "📍 Titik GPS terkunci (akurasi ±" + Math.round(pos.coords.accuracy || 0) +
@@ -3031,8 +3061,164 @@ function openCheckin(existingToko) {
 }
 $("#btn-checkin").addEventListener("click", () => openCheckin(null));
 
-/* foto: kompres di browser maks 1280px JPEG */
-async function compressPhoto(file) {
+/* foto: kompres di browser maks 1280px JPEG, dengan watermark
+   timestamp gaya aplikasi Timestamp Camera bila centangnya aktif:
+   kompas kiri atas, teks putih rata kanan bawah (tanggal-jam,
+   koordinat, arah, alamat, altitude, speed). Nilai yang tidak
+   tersedia dari GPS dilewati, tidak dikarang. */
+
+/* watermark-format-mulai: fungsi murni, diuji mock terpisah */
+const BULAN_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+                  "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+function formatTanggalWatermark(date) {
+  const p = (n) => String(n).padStart(2, "0");
+  return date.getDate() + " " + BULAN_ID[date.getMonth()] + " " +
+    date.getFullYear() + " " + p(date.getHours()) + "." +
+    p(date.getMinutes()) + "." + p(date.getSeconds());
+}
+function formatKoordinatWatermark(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
+  return Math.abs(lat).toFixed(8) + (lat < 0 ? "S" : "N") + " " +
+    Math.abs(lng).toFixed(8) + (lng < 0 ? "W" : "E");
+}
+function mataAngin(heading) {
+  if (!Number.isFinite(heading)) return "";
+  const arah = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return arah[Math.round((((heading % 360) + 360) % 360) / 45) % 8];
+}
+function formatHeadingWatermark(heading) {
+  if (!Number.isFinite(heading)) return "";
+  const deg = Math.round(((heading % 360) + 360) % 360) % 360;
+  return deg + "° " + mataAngin(heading);
+}
+function barisAlamatWatermark(address) {
+  if (!address || typeof address !== "object") return [];
+  const bersih = (v) => String(v || "").trim();
+  const road = bersih(address.road || address.pedestrian ||
+    address.footway || address.path);
+  const nomor = bersih(address.house_number);
+  const kecamatan = bersih(address.city_district || address.district ||
+    address.borough);
+  const kelurahan = [address.village, address.neighbourhood,
+    address.suburb, address.hamlet].map(bersih)
+    .find((v) => v && v.toLowerCase() !== kecamatan.toLowerCase()) || "";
+  let kota = bersih(address.city || address.town || address.municipality);
+  if (kota && !/^(kota|kabupaten)\s/i.test(kota)) kota = "Kota " + kota;
+  if (!kota && bersih(address.county)) {
+    kota = bersih(address.county);
+    if (!/^kabupaten\s/i.test(kota)) kota = "Kabupaten " + kota;
+  }
+  const provinsi = bersih(address.state || address.province || address.region);
+  const baris = [];
+  if (road) {
+    const jalan = /^(jalan|jl\.?)\s/i.test(road) ? road : "Jalan " + road;
+    baris.push((nomor ? "no." + nomor + " " : "") + jalan);
+  } else if (nomor) {
+    baris.push("no." + nomor);
+  }
+  if (kelurahan) baris.push(kelurahan);
+  if (kecamatan) baris.push("Kecamatan " + kecamatan);
+  if (kota) baris.push(kota);
+  if (provinsi) baris.push(provinsi);
+  return baris;
+}
+function buatBarisWatermark(o) {
+  const baris = [formatTanggalWatermark(o.date || new Date())];
+  const koordinat = formatKoordinatWatermark(o.lat, o.lng);
+  if (koordinat) baris.push(koordinat);
+  const heading = formatHeadingWatermark(o.heading);
+  if (heading) baris.push(heading);
+  baris.push(...barisAlamatWatermark(o.address));
+  if (Number.isFinite(o.altitude)) {
+    baris.push("Altitude:" + o.altitude.toFixed(1) + "msnm");
+  }
+  if (Number.isFinite(o.speed)) {
+    baris.push("Speed:" + (o.speed * 3.6).toFixed(1) + "km/h");
+  }
+  if (Number.isInteger(o.index) && o.index > 0) {
+    baris.push("Index number: " + o.index);
+  }
+  return baris;
+}
+/* watermark-format-selesai */
+
+function gambarWatermark(ctx, w, h, baris, heading) {
+  const fontPx = Math.max(13, Math.round(w * 0.034));
+  const lineH = Math.round(fontPx * 1.28);
+  const pad = Math.round(w * 0.03);
+  ctx.save();
+  ctx.font = "600 " + fontPx + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#fff";
+  ctx.shadowColor = "rgba(0,0,0,.65)";
+  ctx.shadowBlur = Math.max(2, Math.round(fontPx * 0.16));
+  ctx.shadowOffsetY = 1;
+  baris.forEach((teks, i) => {
+    const y = h - pad - (baris.length - 1 - i) * lineH;
+    ctx.fillText(teks, w - pad, y, w - pad * 2);
+  });
+  // Kompas sederhana kiri atas; jarum mengikuti heading bila ada.
+  const r = Math.round(w * 0.075);
+  const cx = pad + r, cy = pad + r;
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, Math.round(r * 0.07));
+  ctx.strokeStyle = "rgba(255,255,255,.75)";
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 " + Math.round(r * 0.34) + "px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("N", cx, cy - r * 0.72);
+  ctx.fillText("S", cx, cy + r * 0.74);
+  ctx.fillText("E", cx + r * 0.72, cy);
+  ctx.fillText("W", cx - r * 0.72, cy);
+  if (Number.isFinite(heading)) {
+    const rad = (heading - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(rad) * r * 0.58, cy + Math.sin(rad) * r * 0.58);
+    ctx.lineTo(cx + Math.cos(rad + 2.65) * r * 0.2, cy + Math.sin(rad + 2.65) * r * 0.2);
+    ctx.lineTo(cx + Math.cos(rad - 2.65) * r * 0.2, cy + Math.sin(rad - 2.65) * r * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = "#22d3ee";
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+async function ambilAlamatWatermark(lat, lng) {
+  const kunci = lat.toFixed(4) + "," + lng.toFixed(4);
+  if (state.alamatCache.has(kunci)) return state.alamatCache.get(kunci);
+  try {
+    const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2" +
+      "&lat=" + encodeURIComponent(lat) +
+      "&lon=" + encodeURIComponent(lng) +
+      "&zoom=18&addressdetails=1&accept-language=id";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let data;
+    try {
+      const res = await fetch(url, {
+        headers: { "Accept": "application/json" },
+        signal: controller.signal
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      data = await res.json();
+    } finally { clearTimeout(timer); }
+    const address = (data && data.address) || null;
+    if (address) state.alamatCache.set(kunci, address);
+    return address;
+  } catch (e) {
+    return null; // watermark tetap jalan tanpa baris alamat
+  }
+}
+
+async function compressPhoto(file, watermark) {
   const bitmap = await createImageBitmap(file).catch(() => null);
   let img, w, h;
   if (bitmap) { img = bitmap; w = bitmap.width; h = bitmap.height; }
@@ -3049,24 +3235,84 @@ async function compressPhoto(file) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
-  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  if (watermark) {
+    gambarWatermark(ctx, canvas.width, canvas.height,
+                    watermark.baris, watermark.heading);
+  }
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
 }
 
-$("#ci-foto").addEventListener("change", async (e) => {
-  const file = e.target.files && e.target.files[0];
+async function prosesFotoCheckin() {
+  const file = state.fotoFile;
+  const seq = ++state.fotoSeq;
   state.fotoBlob = null;
   $("#ci-foto-preview").classList.remove("on");
   if (!file) return;
   try {
-    state.fotoBlob = await compressPhoto(file);
+    let watermark = null;
+    if ($("#ci-foto-watermark").checked) {
+      const checkin = state.checkin || {};
+      // Titik tengah peta bukan posisi GPS: jangan cap koordinat/alamatnya.
+      const titikValid = checkin.lat != null && checkin.lng != null &&
+        checkin.sumberKoordinat !== "tengah-peta";
+      // Heading/altitude/speed: dari GPS segar bila ada, selain itu
+      // nilai saat titik check-in dikunci. Sering kosong di browser.
+      const segar = state.myPos && Date.now() - state.myPos.at < 120000
+        ? state.myPos : null;
+      const address = titikValid
+        ? await ambilAlamatWatermark(checkin.lat, checkin.lng) : null;
+      if (seq !== state.fotoSeq) return; // foto/centang sudah diganti
+      watermark = {
+        heading: segar ? segar.heading : (checkin.heading ?? null),
+        baris: buatBarisWatermark({
+          date: state.fotoDipilihAt || new Date(),
+          lat: titikValid ? checkin.lat : null,
+          lng: titikValid ? checkin.lng : null,
+          heading: segar ? segar.heading : (checkin.heading ?? null),
+          address,
+          altitude: segar ? segar.altitude : (checkin.altitude ?? null),
+          speed: segar ? segar.speed : (checkin.speed ?? null)
+          // Index number tidak ditampilkan: daftar kunjungan hari ini
+          // tidak dimuat di halaman ini, jadi nomor urutnya tidak pasti.
+        })
+      };
+      $("#ci-foto-status").textContent = address
+        ? "Watermark timestamp terpasang. Foto otomatis dikecilkan sebelum diupload."
+        : "Watermark terpasang tanpa alamat (alamat GPS tidak terbaca). Foto otomatis dikecilkan sebelum diupload.";
+    } else {
+      $("#ci-foto-status").textContent =
+        "Tanpa watermark. Foto otomatis dikecilkan sebelum diupload supaya hemat kuota.";
+    }
+    const blob = await compressPhoto(file, watermark);
+    if (seq !== state.fotoSeq) return;
+    state.fotoBlob = blob;
     if (state.fotoBlob) {
-      $("#ci-foto-preview").src = URL.createObjectURL(state.fotoBlob);
+      if (state.fotoPreviewUrl) URL.revokeObjectURL(state.fotoPreviewUrl);
+      state.fotoPreviewUrl = URL.createObjectURL(state.fotoBlob);
+      $("#ci-foto-preview").src = state.fotoPreviewUrl;
       $("#ci-foto-preview").classList.add("on");
     }
   } catch (err) {
+    if (seq !== state.fotoSeq) return;
     toast("Foto tidak bisa dibaca. Coba foto lain, atau simpan tanpa foto.", true);
   }
+}
+
+function pilihFotoCheckin(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  state.fotoFile = file;
+  state.fotoDipilihAt = new Date();
+  prosesFotoCheckin();
+}
+$("#btn-foto-kamera").addEventListener("click", () => $("#ci-foto-kamera").click());
+$("#btn-foto-galeri").addEventListener("click", () => $("#ci-foto-galeri").click());
+$("#ci-foto-kamera").addEventListener("change", pilihFotoCheckin);
+$("#ci-foto-galeri").addEventListener("change", pilihFotoCheckin);
+$("#ci-foto-watermark").addEventListener("change", () => {
+  if (state.fotoFile) prosesFotoCheckin(); // render ulang dari foto asli
 });
 
 async function findDuplicates(lat, lng) {
