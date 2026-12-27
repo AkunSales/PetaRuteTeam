@@ -371,10 +371,27 @@
   .member-result strong{display:block;font-size:16px;margin-bottom:2px}
   .member-result .kv{margin:8px 0 0;grid-template-columns:96px 1fr}
   .member-result .kv dt{color:inherit;opacity:.75}
-  .reg-form{margin-top:12px;text-align:left}
-  .reg-field{margin-bottom:12px}
-  .reg-field label{display:block;font-weight:700;margin-bottom:6px}
-  .reg-field input,.reg-field select,.reg-field textarea{width:100%}
+  .member-summary{
+    display:flex;align-items:center;gap:10px;margin-top:10px;
+    background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:9px 10px 9px 12px;font-size:13.5px;line-height:1.4;
+  }
+  .member-summary .grow{flex:1;min-width:0;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+  .member-summary button{flex:0 0 auto;border:0;background:#eef2f6;
+    color:var(--ink);border-radius:9px;padding:8px 12px;font-weight:800}
+  .reg-form{margin-top:12px;text-align:left;background:rgba(255,255,255,.55);
+    border:1px solid rgba(0,0,0,.06);border-radius:14px;padding:14px 12px 4px}
+  .reg-field{margin-bottom:10px}
+  .reg-field label{display:block;font-weight:700;margin-bottom:4px;font-size:14.5px}
+  .reg-field input,.reg-field select,.reg-field textarea{width:100%;
+    min-height:48px;padding:10px 12px;border-radius:12px}
+  .reg-field .hint{margin:4px 0 0;font-size:13px}
+  .reg-actions{position:sticky;bottom:0;z-index:5;margin:12px -12px 0;
+    padding:10px 12px calc(10px + var(--safe-b));
+    background:linear-gradient(transparent,#fff7d6 28%);border-radius:0 0 14px 14px}
+  .reg-actions .btn{width:100%;min-height:52px}
+  .reg-audit{margin-top:8px;font-size:13.5px}
   .reg-field input[type="checkbox"]{width:26px;height:26px;accent-color:var(--brand)}
   .reg-birthdate{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}
   .reg-birthdate select{min-width:0}
@@ -636,6 +653,11 @@
         <button type="button" id="btn-member-ke-profil" class="btn btn-ghost" style="width:100%;margin-top:10px;min-height:48px">Isi ID di tab Profil</button>
       </p>
 
+      <div id="member-summary" class="member-summary hidden">
+        <span class="grow" id="member-summary-text"></span>
+        <button type="button" id="btn-member-ubah">Ubah</button>
+      </div>
+      <div id="member-panel-fields">
       <label for="ci-member-phone">Nomor HP customer</label>
       <input id="ci-member-phone" type="tel" inputmode="tel" autocomplete="off"
              placeholder="Contoh: 0812 3456 7890">
@@ -651,6 +673,7 @@
       </label>
 
       <button type="button" id="btn-cek-member" class="btn btn-primary mt">Cek Member</button>
+      </div>
       <div id="member-result" class="member-result hidden" role="status" aria-live="polite"></div>
     </div>
 
@@ -893,6 +916,7 @@ const state = {
   memberResult: null,  // hasil cek member check-in yang sedang dibuka
   memberSnapshot: null, // {phone,email} persis saat Cek Member ditekan
   registerFields: {},   // isian form daftar tahap sebelumnya (tanpa OTP/password)
+  namaUsahaManual: false, // Nama Usaha diedit manual: berhenti mengikuti nama toko
   jalanAutoSeq: 0,     // penanda request nama jalan terakhir (abaikan respons basi)
   jalanCache: new Map(), // "lat,lng" dibulatkan -> nama jalan hasil reverse geocode
   alamatCache: new Map(), // "lat,lng" dibulatkan -> address Nominatim (alamat daftar)
@@ -2167,11 +2191,16 @@ function regDefaultValue(f, current, hasSaved) {
     }
     return mapped;
   }
-  if (hasSaved) return current;
   const hay = normalizeRegText([f.name, f.id, f.label, f.placeholder].join(" "));
+  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO|COMP NM/.test(hay) &&
+      !state.namaUsahaManual) {
+    const namaToko = $("#ci-nama") ? $("#ci-nama").value.trim() : "";
+    if (namaToko) return namaToko;
+  }
+  if (hasSaved) return current;
   if (f.type === "select") return current;
   if (String(current || "").trim()) return current;
-  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) {
+  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO|COMP NM/.test(hay)) {
     const namaToko = $("#ci-nama") ? $("#ci-nama").value.trim() : "";
     if (namaToko) return namaToko;
   }
@@ -2187,7 +2216,7 @@ function regFieldRole(f) {
   if (name === "TYPE1" || /TIPE BISNIS|TYPE BISNIS/.test(hay) ||
       regOptionByLabel(options, "Retailers")) return "tipe_bisnis";
   if (name === "BISNIS" || /AKUN BISNIS|BUSINESS ACCOUNT|IS BUSINESS/.test(hay)) return "akun_bisnis";
-  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO/.test(hay)) return "nama_usaha";
+  if (/NAMA USAHA|BUSINESS NAME|NAMA BISNIS|NAMA TOKO|COMP NM/.test(hay)) return "nama_usaha";
   if (/\bNPWP\b|TAX ID/.test(hay)) return "npwp";
   return null;
 }
@@ -2356,8 +2385,8 @@ function registrationFormHtml(data) {
   }
   html += '<p class="hint" id="reg-address-status" role="status" aria-live="polite"></p>';
   html += addressAuditHtml(data);
-  html += '<button type="button" id="btn-daftar-member" class="btn btn-primary mt" ' +
-    'style="width:100%;min-height:52px">Daftarkan Member</button></div>';
+  html += '<div class="reg-actions"><button type="button" id="btn-daftar-member" ' +
+    'class="btn btn-primary">Daftarkan Member</button></div></div>';
   return html;
 }
 function birthdatePartsOf(name) {
@@ -2820,7 +2849,39 @@ async function loadUsahaOptions(parentValue) {
     if (now) now.disabled = false;
   }
 }
+/* Panel Cek Member dilipat jadi ringkasan satu baris sesudah hasil
+   keluar (terdaftar/belum), supaya scroll form daftar tidak
+   kepanjangan. Tombol Ubah membuka panel lagi untuk cek ulang. */
+function collapseMemberPanel() {
+  const snap = state.memberSnapshot;
+  if (!snap) return;
+  $("#member-summary-text").textContent =
+    "📱 " + snap.phone + " · " + snap.email;
+  $("#member-summary").classList.remove("hidden");
+  $("#member-panel-fields").classList.add("hidden");
+}
+function expandMemberPanel(focus) {
+  $("#member-summary").classList.add("hidden");
+  $("#member-panel-fields").classList.remove("hidden");
+  if (focus) $("#ci-member-phone").focus();
+}
+$("#btn-member-ubah").addEventListener("click", () => expandMemberPanel(true));
+/* Nama Usaha mengikuti Nama toko/warung selama belum diedit manual. */
+function syncNamaUsahaDariToko() {
+  if (state.namaUsahaManual) return;
+  const el = regElByRole("nama_usaha");
+  if (el) el.value = $("#ci-nama").value.trim();
+}
+$("#ci-nama").addEventListener("input", syncNamaUsahaDariToko);
 function wireRegistrationForm(data) {
+  const namaUsaha = regElByRole("nama_usaha");
+  if (namaUsaha) {
+    syncNamaUsahaDariToko();
+    namaUsaha.addEventListener("input", () => {
+      state.namaUsahaManual =
+        namaUsaha.value.trim() !== $("#ci-nama").value.trim();
+    });
+  }
   const btn = $("#btn-daftar-member");
   if (btn) btn.addEventListener("click", () => handleDaftarMember(data));
   const btnLanjut = $("#btn-lanjut-daftar");
@@ -2930,6 +2991,9 @@ async function handleDaftarMember(data) {
       return;
     }
     state.memberResult = res;
+    if (res.status === "registered" || res.status === "registered_pending") {
+      collapseMemberPanel();
+    }
     if (res.status === "registered") {
       setHasil("new_member");
       state.registerFields = {};
@@ -3045,6 +3109,9 @@ async function handleCekMember() {
     }
 
     state.memberResult = data;
+    if (data.status === "registered" || data.status === "unregistered") {
+      collapseMemberPanel();
+    }
     if (data.status === "registered") {
       setHasil("reactive");
       if (!$("#ci-nama").value.trim() && data.custName) {
@@ -3240,6 +3307,8 @@ function resetCheckinForm() {
   state.memberResult = null;
   state.memberSnapshot = null;
   state.registerFields = {};
+  state.namaUsahaManual = false;
+  expandMemberPanel();
   renderCanvasserIdState();
   state.fotoBlob = null;
   setHasil("dikunjungi");
