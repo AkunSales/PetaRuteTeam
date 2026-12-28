@@ -197,13 +197,21 @@
   @keyframes gps-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
   /* Tombol titik visibilitas lokasi: merah = nyala, abu-abu = mati */
   .btn-gps-pill{
-    position:absolute;z-index:1000;right:66px;
-    bottom:calc(294px + var(--safe-b));
-    width:48px;height:48px;border:1px solid rgba(219,227,234,.9);border-radius:50%;padding:0;
+    position:absolute;z-index:1000;right:12px;
+    bottom:calc(348px + var(--safe-b));
+    width:44px;height:44px;border:1px solid rgba(219,227,234,.9);border-radius:50%;padding:0;
     background:rgba(255,255,255,.97);
     box-shadow:0 6px 20px rgba(15,35,55,.22);display:none;place-items:center;
   }
-  #screen-app.brush-on .btn-gps-pill{bottom:calc(356px + var(--safe-b))}
+  #screen-app.brush-on .btn-gps-pill{bottom:calc(410px + var(--safe-b))}
+  .btn-fullscreen{
+    position:absolute;z-index:1000;right:12px;
+    bottom:calc(400px + var(--safe-b));
+    width:44px;height:44px;border:1px solid rgba(219,227,234,.9);border-radius:50%;padding:0;
+    background:rgba(255,255,255,.97);color:var(--navy);font-size:20px;line-height:1;
+    box-shadow:0 6px 20px rgba(15,35,55,.22);display:grid;place-items:center;
+  }
+  #screen-app.brush-on .btn-fullscreen{bottom:calc(462px + var(--safe-b))}
   .btn-gps-pill.on{display:grid}
   .btn-gps-pill .gps-dot{
     width:20px;height:20px;border-radius:50%;background:var(--brand);
@@ -641,6 +649,8 @@
     </div>
   </div>
 
+  <button type="button" id="btn-fullscreen" class="btn-fullscreen" aria-pressed="false"
+          aria-label="Layar penuh" title="Layar penuh">⛶</button>
   <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
           aria-label="Lokasi nyala, terlihat tim. Tap untuk mematikan"
           title="Lokasi nyala, terlihat tim. Tap untuk mematikan">
@@ -1802,6 +1812,29 @@ function stopGps(silent) {
   if (!silent) toast("GPS berhenti. Posisi terakhir tetap tampil sampai kamu keluar atau membuka web lagi.");
 }
 
+$("#btn-fullscreen").addEventListener("click", async () => {
+  const btn = $("#btn-fullscreen");
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      toast("Browser HP ini tidak mendukung layar penuh dari web. Coba menu browser → Tambahkan ke layar utama.");
+      return;
+    }
+  } catch (e) {
+    toast("Layar penuh tidak bisa dibuka di browser ini.");
+    return;
+  }
+  btn.setAttribute("aria-pressed", document.fullscreenElement ? "true" : "false");
+  if (state.map) setTimeout(() => state.map.invalidateSize(), 250);
+});
+document.addEventListener("fullscreenchange", () => {
+  const btn = $("#btn-fullscreen");
+  if (btn) btn.setAttribute("aria-pressed", document.fullscreenElement ? "true" : "false");
+  if (state.map) setTimeout(() => state.map.invalidateSize(), 250);
+});
 $("#btn-lokasi").addEventListener("click", () => {
   if (state.gpsWatchId === null) {
     state.gpsDimatikanManual = false; // user sendiri yang menyalakan lagi
