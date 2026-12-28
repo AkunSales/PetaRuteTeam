@@ -195,17 +195,21 @@
   .btn-lokasi.follow{background:#2563eb;color:#fff;border-color:#2563eb}
   .btn-lokasi.mencari{color:#2563eb;animation:gps-pulse 1.1s ease-in-out infinite}
   @keyframes gps-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  /* Tombol titik visibilitas lokasi: merah = nyala, abu-abu = mati */
   .btn-gps-pill{
     position:absolute;z-index:1000;right:66px;
     bottom:calc(294px + var(--safe-b));
-    min-height:44px;border:0;border-radius:999px;padding:8px 14px;
-    background:rgba(20,32,43,.9);color:#fff;font-weight:800;font-size:13px;
-    box-shadow:0 6px 20px rgba(15,35,55,.22);display:none;align-items:center;gap:6px;
+    width:48px;height:48px;border:1px solid rgba(219,227,234,.9);border-radius:50%;padding:0;
+    background:rgba(255,255,255,.97);
+    box-shadow:0 6px 20px rgba(15,35,55,.22);display:none;place-items:center;
   }
   #screen-app.brush-on .btn-gps-pill{bottom:calc(356px + var(--safe-b))}
-  .btn-gps-pill.on{display:inline-flex}
-  .btn-gps-pill.sembunyi .gps-dot{background:#fbbf24}
-  .btn-gps-pill .gps-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;flex:0 0 auto}
+  .btn-gps-pill.on{display:grid}
+  .btn-gps-pill .gps-dot{
+    width:20px;height:20px;border-radius:50%;background:var(--brand);
+    border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,35,55,.18);flex:0 0 auto;
+  }
+  .btn-gps-pill.sembunyi .gps-dot{background:#9ca3af}
 
   /* Action bar bawah: aksi utama di jalan */
   .action-bar{
@@ -631,14 +635,16 @@
     <div class="chips" role="group" aria-label="Filter kunjungan">
       <button type="button" class="chip" data-filter="semua" aria-pressed="true">Semua</button>
       <button type="button" class="chip" data-filter="hari-ini" aria-pressed="false">Hari ini</button>
+      <button type="button" class="chip" data-filter="kemarin" aria-pressed="false">Kemarin</button>
       <button type="button" class="chip" data-filter="minggu-ini" aria-pressed="false">Minggu ini</button>
       <button type="button" class="chip" data-filter="refuse" aria-pressed="false">Refuse</button>
     </div>
   </div>
 
   <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
-          aria-label="Lokasi nyala, terlihat tim. Tap untuk mematikan">
-    <span class="gps-dot" aria-hidden="true"></span><span id="gps-pill-text">Lokasi nyala · Matikan</span>
+          aria-label="Lokasi nyala, terlihat tim. Tap untuk mematikan"
+          title="Lokasi nyala, terlihat tim. Tap untuk mematikan">
+    <span class="gps-dot" aria-hidden="true"></span>
   </button>
   <button type="button" id="btn-lokasi" class="btn-lokasi" aria-pressed="false"
           aria-label="Lokasi saya: nyalakan GPS dan tunjukkan posisi saya di peta" title="Lokasi saya">
@@ -1399,9 +1405,27 @@ function pinIcon(status) {
   });
 }
 
+/* Rentang "kemarin" menurut tanggal Asia/Jakarta (UTC+7), apa pun
+   zona waktu HP: [awal kemarin 00:00 WIB, awal hari ini 00:00 WIB). */
+function rentangKemarinJakarta(now) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(now || new Date());
+  const v = {};
+  parts.forEach((p) => { v[p.type] = Number(p.value); });
+  const start = new Date(Date.UTC(v.year, v.month - 1, v.day - 1) - 7 * 3600000);
+  return { start, end: new Date(start.getTime() + 86400000) };
+}
+
 function passesFilter(t) {
   if (state.filter === "refuse" && t.status !== "refuse") return false;
   if (state.filterSales && t.last_visit_by !== state.filterSales) return false;
+  if (state.filter === "kemarin") {
+    if (!t.last_visit_at) return false;
+    const when = new Date(t.last_visit_at);
+    const { start, end } = rentangKemarinJakarta();
+    if (!(when >= start && when < end)) return false;
+  }
   if (state.filter === "hari-ini" || state.filter === "minggu-ini") {
     if (!t.last_visit_at) return false;
     const when = new Date(t.last_visit_at);
@@ -1428,6 +1452,11 @@ async function loadPins() {
     .limit(1000);
   if (state.filter === "refuse") q = q.eq("status", "refuse");
   if (state.filterSales) q = q.eq("last_visit_by", state.filterSales);
+  if (state.filter === "kemarin") {
+    const { start, end } = rentangKemarinJakarta();
+    q = q.gte("last_visit_at", start.toISOString())
+         .lt("last_visit_at", end.toISOString());
+  }
   if (state.filter === "hari-ini" || state.filter === "minggu-ini") {
     const start = new Date();
     if (state.filter === "hari-ini") start.setHours(0, 0, 0, 0);
@@ -1617,8 +1646,8 @@ async function openDetail(id) {
    tombol target ditap. Tap tombol target: peta mengikuti posisi.
    Geser peta manual: follow berhenti (titik tetap tampil), tap tombol
    lagi untuk mengikuti lagi.
-   Pill di sebelah tombol target mengatur visibilitas ke TIM saja:
-   "Lokasi nyala · Matikan" <-> "Lokasi mati · Nyalakan".
+   Tombol titik di sebelah tombol target mengatur visibilitas ke TIM
+   saja: merah = nyala, abu-abu = mati, tanpa bacaan.
    Menyembunyikan TIDAK menghentikan GPS/pengiriman ke admin — itu
    disengaja dan ditulis jujur di toast. GPS berhenti hanya saat
    logout, halaman ditutup, izin dicabut, atau GPS HP mati.
@@ -1638,19 +1667,19 @@ function renderGpsButton() {
       : state.gpsFollow
         ? "Lokasi saya: GPS nyala, peta mengikuti posisi saya. Tap untuk pusatkan lagi"
         : "Lokasi saya: GPS nyala. Tap untuk ikuti posisi saya lagi");
-  // Pill visibilitas: indikator GPS nyala selalu terlihat selama
-  // posisi dibagikan (ke tim dan/atau admin), tidak ada pelacakan
-  // diam-diam tanpa indikator.
+  // Tombol titik visibilitas: merah = nyala (terlihat tim),
+  // abu-abu = mati dari tim. Indikator selalu terlihat selama posisi
+  // dibagikan (ke tim dan/atau admin), tidak ada pelacakan diam-diam
+  // tanpa indikator. Penjelasan hanya di tooltip/aria-label.
   const pill = $("#btn-gps-bagikan");
   pill.classList.toggle("on", on);
   pill.classList.toggle("sembunyi", on && !state.bagikanTim);
   pill.setAttribute("aria-pressed", state.bagikanTim ? "true" : "false");
-  $("#gps-pill-text").textContent = state.bagikanTim
-    ? "Lokasi nyala · Matikan"
-    : "Lokasi mati · Nyalakan";
-  pill.setAttribute("aria-label", state.bagikanTim
-    ? "Lokasi nyala, terlihat tim. Tap untuk mematikan"
-    : "Lokasi mati dari tim, admin tetap bisa melihat. Tap untuk menyalakan");
+  const label = state.bagikanTim
+    ? "Lokasi nyala, terlihat tim. Admin juga bisa melihat selama web terbuka. Tap untuk mematikan"
+    : "Lokasi mati dari tim, admin tetap bisa melihat selama web terbuka. Tap untuk menyalakan";
+  pill.setAttribute("aria-label", label);
+  pill.title = label;
 }
 
 function drawMyPos() {
@@ -1797,7 +1826,7 @@ $("#btn-gps-bagikan").addEventListener("click", () => {
   state.shareGagal = false; // coba kirim lagi walau kiriman sebelumnya gagal
   sharePosisiLive(true); // langsung berlaku, realtime ke HP lain
   toast(state.bagikanTim
-    ? "Lokasi dinyalakan, posisimu terlihat tim."
+    ? "Lokasi dinyalakan, posisimu terlihat tim. Admin juga bisa melihat selama web terbuka."
     : "Lokasi dimatikan dari tim. Admin tetap bisa melihat selama web terbuka.");
 });
 
