@@ -212,6 +212,33 @@
     box-shadow:0 6px 20px rgba(15,35,55,.22);display:grid;place-items:center;
   }
   #screen-app.brush-on .btn-fullscreen{bottom:calc(462px + var(--safe-b))}
+  /* Tombol Hide UI: satu kolom kanan, di bawah tombol GPS */
+  .btn-hide-ui{
+    position:absolute;z-index:1001;right:12px;
+    bottom:calc(240px + var(--safe-b));
+    width:44px;height:44px;border:1px solid rgba(219,227,234,.9);border-radius:50%;padding:0;
+    background:rgba(255,255,255,.97);color:var(--navy);font-size:19px;line-height:1;
+    box-shadow:0 6px 20px rgba(15,35,55,.22);display:grid;place-items:center;
+  }
+  #screen-app.brush-on .btn-hide-ui{bottom:calc(302px + var(--safe-b))}
+  /* Mode Hide UI untuk screenshot: tinggal peta, atribusi, dan mata kecil */
+  #screen-app.ui-hidden .topbar,
+  #screen-app.ui-hidden .searchbar,
+  #screen-app.ui-hidden .action-bar,
+  #screen-app.ui-hidden .brush-panel,
+  #screen-app.ui-hidden .map-badge,
+  #screen-app.ui-hidden .map-status,
+  #screen-app.ui-hidden .btn-fullscreen,
+  #screen-app.ui-hidden .btn-gps-pill,
+  #screen-app.ui-hidden .btn-lokasi,
+  #screen-app.ui-hidden .leaflet-control-zoom{display:none !important}
+  #screen-app.ui-hidden .leaflet-bottom .leaflet-control{
+    margin-bottom:calc(4px + var(--safe-b));
+  }
+  #screen-app.ui-hidden .btn-hide-ui{
+    right:10px;bottom:calc(34px + var(--safe-b));
+    width:38px;height:38px;font-size:17px;opacity:.82;
+  }
   .btn-gps-pill.on{display:grid}
   .btn-gps-pill .gps-dot{
     width:20px;height:20px;border-radius:50%;background:var(--brand);
@@ -649,6 +676,8 @@
     </div>
   </div>
 
+  <button type="button" id="btn-hide-ui" class="btn-hide-ui" aria-pressed="false"
+          aria-label="Sembunyikan UI" title="Sembunyikan UI">👁️</button>
   <button type="button" id="btn-fullscreen" class="btn-fullscreen" aria-pressed="false"
           aria-label="Layar penuh" title="Layar penuh">⛶</button>
   <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
@@ -1812,6 +1841,18 @@ function stopGps(silent) {
   if (!silent) toast("GPS berhenti. Posisi terakhir tetap tampil sampai kamu keluar atau membuka web lagi.");
 }
 
+$("#btn-hide-ui").addEventListener("click", () => {
+  const app = $("#screen-app");
+  const btn = $("#btn-hide-ui");
+  const hidden = !app.classList.contains("ui-hidden");
+  if (hidden && state.brushMode) setBrushMode(false);
+  app.classList.toggle("ui-hidden", hidden);
+  btn.setAttribute("aria-pressed", hidden ? "true" : "false");
+  btn.setAttribute("aria-label", hidden ? "Tampilkan UI" : "Sembunyikan UI");
+  btn.title = hidden ? "Tampilkan UI" : "Sembunyikan UI";
+  btn.textContent = hidden ? "🙈" : "👁️";
+  if (state.map) setTimeout(() => state.map.invalidateSize(), 60);
+});
 $("#btn-fullscreen").addEventListener("click", async () => {
   const btn = $("#btn-fullscreen");
   try {
