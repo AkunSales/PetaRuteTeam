@@ -573,14 +573,143 @@
   .live-popup .lname{color:var(--navy)}
   .toast{background:var(--navy);border-bottom:4px solid var(--brand)}
   .toast.error{background:var(--danger)}
+
+  /* ---------- Redesign anti-slop 2027-01-01: ikon SVG, hierarki, kedalaman ---------- */
+  :root{
+    --ink:#101c30; --muted:#54657c; --line:#e7d3d6; --surface-2:#fdf3f4;
+    --shadow-sm:0 2px 8px rgba(16,28,48,.10); --shadow-md:0 10px 28px rgba(16,28,48,.18);
+    --shadow-lg:0 22px 48px rgba(16,28,48,.26);
+  }
+  body{font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .ic{width:20px;height:20px;flex:0 0 auto;vertical-align:-4px}
+  .ic-lg{width:30px;height:30px}
+  .logo .ic{color:#fff}
+  .status-dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:8px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(16,28,48,.22);vertical-align:-1px}
+  .hint-warn{display:flex;gap:8px;align-items:flex-start;color:#7c4a03}
+  .hint-warn .ic{margin-top:1px}
+  button{transition:background .15s,color .15s,transform .1s,box-shadow .15s}
+  button:active{transform:translateY(1px)}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+
+  /* Login/setup: panel beridentitas, bukan kartu datar */
+  .screen{background:radial-gradient(120% 70% at 50% -10%,#fbdfe1 0%,#fff5f5 55%,#fdf8f8 100%)}
+  .card{border:1px solid #f0d7d9;border-top:0;border-radius:24px;box-shadow:var(--shadow-lg);padding:28px 22px;position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,var(--brand) 0 62%,var(--navy) 62% 100%)}
+  .logo{width:60px;height:60px;border-radius:18px}
+  h1{font-size:30px;letter-spacing:-.03em}
+  .tabs{border-radius:14px;padding:5px}
+  .tabs button{min-height:50px;border-radius:10px}
+  .btn{border-radius:14px}
+  .btn-primary{box-shadow:0 10px 24px rgba(235,35,41,.34)}
+
+  /* App shell: topbar navy pekat, search + chips 44px, dock bawah */
+  .topbar{background:rgba(20,33,61,.96);border:1px solid rgba(255,255,255,.14);border-top:0;border-radius:18px;box-shadow:var(--shadow-md);padding:6px 6px 6px 14px;min-height:58px;backdrop-filter:blur(10px)}
+  .topbar .title{color:#fff;font-size:16px;display:flex;align-items:center;gap:8px}
+  .topbar .title .ic{color:#ff8f94}
+  .user-chip{background:rgba(255,255,255,.14);color:#fff;min-height:44px;padding:6px 12px 6px 8px}
+  .icon-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:13px;min-height:46px}
+  .icon-btn:active{background:rgba(255,255,255,.24);color:#fff}
+  .searchbar{top:calc(76px + env(safe-area-inset-top,0px))}
+  .searchbar .search-row input{min-height:50px;border-radius:16px;box-shadow:var(--shadow-md);border:1px solid rgba(231,211,214,.95)}
+  .chip{min-height:44px;padding:8px 16px;font-size:13.5px;border-radius:999px;box-shadow:var(--shadow-sm)}
+  .map-badge{top:calc(184px + env(safe-area-inset-top,0px));box-shadow:var(--shadow-md)}
+  .btn-lokasi,.btn-gps-pill,.btn-fullscreen,.btn-hide-ui{width:48px;height:48px;box-shadow:var(--shadow-md);border:1px solid rgba(231,211,214,.95)}
+  .btn-fullscreen .ic,.btn-hide-ui .ic{width:22px;height:22px}
+  #screen-app.ui-hidden .btn-hide-ui{width:44px;height:44px;opacity:.9}
+  .leaflet-control-zoom a{width:44px !important;height:44px !important;line-height:44px !important}
+  .action-bar{border-radius:20px;padding:6px;box-shadow:var(--shadow-lg);background:rgba(255,255,255,.97);backdrop-filter:blur(10px)}
+  .action-bar button{min-height:52px;border-radius:15px;font-size:12.5px;gap:5px;flex-direction:column;padding:5px 2px;line-height:1.05}
+  .action-bar button .ic{width:21px;height:21px}
+  .action-bar .fab-checkin{flex:1.3;font-size:13px}
+  .brush-panel{border-radius:20px;box-shadow:var(--shadow-lg);padding:10px}
+  .preset,.btn-selesai{border-radius:13px;min-height:52px}
+  .btn-selesai{display:flex;align-items:center;justify-content:center;gap:6px}
+  .brush-actions button{min-height:50px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:6px}
+
+  /* Sheet: kedalaman berlapis, judul tegas */
+  .sheet{border-radius:26px 26px 0 0;border-top:0;box-shadow:var(--shadow-lg);padding:12px 20px calc(22px + var(--safe-b))}
+  .sheet .grab{background:#e3b7bb;opacity:1;width:52px}
+  .sheet .sheet-head h2{font-size:22px;letter-spacing:-.02em}
+  .sheet h3{font-size:15px;letter-spacing:.01em;color:var(--navy);margin:18px 0 10px}
+  .close-btn{display:grid;place-items:center;min-width:48px;min-height:48px}
+  .close-btn .ic{width:20px;height:20px}
+  .switch{border-radius:16px;box-shadow:var(--shadow-sm)}
+  .result-grid button{min-height:58px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+  .member-box{border-radius:18px;box-shadow:var(--shadow-sm)}
+  .list-item{border-radius:16px;box-shadow:var(--shadow-sm);min-height:56px}
+  .lap-day{border-radius:16px;box-shadow:var(--shadow-sm)}
+  .lap-urut button{min-width:44px;min-height:44px}
+  .lap-foto-kosong{color:#9db0c4}
+  .detail-photo,.detail-photo-empty{border-radius:18px;box-shadow:var(--shadow-sm)}
+  .btn-wa,.btn-maps{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:54px}
+  .toast{border-radius:16px;box-shadow:var(--shadow-lg)}
+  .pin{box-shadow:0 4px 12px rgba(16,28,48,.45)}
+  @media (min-width:720px){
+    .sheet{border-radius:24px}
+    .action-bar button{flex-direction:row;min-height:54px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#0d1420;--surface:#16202f;--surface-2:#1a2739;--ink:#eef2f7;--muted:#a7b4c6;--line:#2b3a4f;--navy:#dbe6f5;--navy-soft:#1e2c42;--brand-soft:#3a1d22;--warn-soft:#3a2c12;--warn:#fbbf24;--danger-soft:#3d1a1a;--ok-soft:#123324}
+    body{background:var(--bg);color:var(--ink)}
+    .screen{background:radial-gradient(120% 70% at 50% -10%,#33202a 0%,#0d1420 60%)}
+    .card,.sheet,.lap-day,.list-item,.reg-form{background:var(--surface);border-color:var(--line)}
+    input[type="text"],input[type="tel"],input[type="email"],input[type="password"],input[type="search"],input[type="date"],select,textarea{background:#101a29;color:var(--ink);border-color:var(--line)}
+    #ci-jalan[readonly]{background:#1a2739;color:var(--muted)}
+    .tabs{background:#101a29}.tabs button[aria-selected="true"]{background:#22334d;color:#fff}
+    .btn-ghost{background:#101a29;color:#ff9aa0;border-color:var(--brand)}
+    .float-card,.action-bar{background:rgba(22,32,47,.97);border-color:rgba(43,58,79,.95)}
+    .action-bar button,.brush-actions button,.preset,.result-grid button,.switch{background:#101a29;color:var(--ink);border-color:var(--line)}
+    .chip{background:rgba(22,32,47,.96);color:var(--ink);border-color:var(--line)}
+    .searchbar .search-row input{background:rgba(22,32,47,.97);color:var(--ink);border-color:var(--line)}
+    .btn-lokasi,.btn-gps-pill,.btn-fullscreen,.btn-hide-ui{background:rgba(22,32,47,.97);color:var(--ink);border-color:var(--line)}
+    .member-box{background:#141f30;border-color:#4a2b31}
+    .member-summary{background:#101a29;border-color:var(--line)}
+    .member-summary button{background:#101a29;color:#ff9aa0}
+    .profile-id-current{background:var(--navy-soft);color:var(--ink)}
+    .detail-photo-empty,.lap-foto-kosong{background:#101a29}
+    .close-btn{background:#2a1c22;color:#ff9aa0}
+    .status-badge{background:var(--navy-soft);color:var(--ink)}
+    .leaflet-popup-content-wrapper{background:#16202f;color:var(--ink)}
+    .hint-warn{color:#fbbf24}
+    .steps code{background:#101a29}
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="i-brush" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5L9 20H4v-5L14 5Z"/><path d="m12 7 5 5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0M9 11h6M9 15h4"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.5M6.6 7.4A16.6 16.6 0 0 0 2 12s3.5 6 10 6c1.5 0 2.9-.3 4.1-.8"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+<symbol id="i-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20-4-4L14 5l5 5-8 10H7Z"/><path d="M11 20h10"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5 5L20 6.5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-.6-1.4-.6-2.4c0-1.1.9-1.6 2.1-1.6H18a3 3 0 0 0 3-3c0-5-4-9-9-9Z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m5 19 5-5 3 3 3-3 3 3"/></symbol>
+<symbol id="i-dice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4m0 3h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h16V10M3 6l1.5-3h15L21 6c0 2-1.5 3.5-3.5 3.5S14 8 12 8s-2 1.5-3.5 1.5S5 8 3 6Z"/><path d="M9 20v-5h6v5"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+</defs></svg>
 
 <!-- ================= LAYAR SETUP (config masih placeholder) ================= -->
 <section id="screen-setup" class="screen hidden" aria-labelledby="setup-title">
   <div class="card">
-    <div class="logo" aria-hidden="true">🗺️</div>
+    <div class="logo" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-map"></use></svg></div>
     <h1 id="setup-title">Peta Rute Tim</h1>
     <p class="sub">Website-nya sudah siap, tinggal disambungkan ke database Supabase. Ini bukan error — memang belum diisi.</p>
     <ol class="steps">
@@ -597,7 +726,7 @@
 <!-- ================= LAYAR LOGIN / DAFTAR ================= -->
 <section id="screen-auth" class="screen hidden" aria-labelledby="auth-title">
   <div class="card">
-    <div class="logo" aria-hidden="true">🗺️</div>
+    <div class="logo" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-map"></use></svg></div>
     <h1 id="auth-title">Peta Rute Tim</h1>
     <p class="sub">Peta kunjungan warung bersama. Masuk pakai nomor WhatsApp dan PIN kamu.</p>
 
@@ -632,7 +761,7 @@
 <!-- ================= LAYAR MENUNGGU PERSETUJUAN ================= -->
 <section id="screen-waiting" class="screen hidden" aria-labelledby="waiting-title">
   <div class="card">
-    <div class="logo" aria-hidden="true">⏳</div>
+    <div class="logo" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-clock"></use></svg></div>
     <h1 id="waiting-title">Menunggu persetujuan</h1>
     <p class="sub" id="waiting-text">
       Akunmu sudah terdaftar, tapi belum disetujui admin. Minta Bian menyetujui
@@ -653,7 +782,7 @@
   </div>
 
   <header class="topbar float-card">
-    <span class="title">🗺️ Peta Rute</span>
+    <span class="title"><svg class="ic" aria-hidden="true"><use href="#i-map"></use></svg> Peta Rute</span>
     <span class="user-chip" title="User yang sedang login">
       <span class="dot" id="my-dot" aria-hidden="true"></span>
       <span class="uname" id="my-name">—</span>
@@ -677,9 +806,9 @@
   </div>
 
   <button type="button" id="btn-hide-ui" class="btn-hide-ui" aria-pressed="false"
-          aria-label="Sembunyikan UI" title="Sembunyikan UI">👁️</button>
+          aria-label="Sembunyikan UI" title="Sembunyikan UI"><svg class="ic" aria-hidden="true"><use href="#i-eye"></use></svg></button>
   <button type="button" id="btn-fullscreen" class="btn-fullscreen" aria-pressed="false"
-          aria-label="Layar penuh" title="Layar penuh">⛶</button>
+          aria-label="Layar penuh" title="Layar penuh"><svg class="ic" aria-hidden="true"><use href="#i-full"></use></svg></button>
   <button type="button" id="btn-gps-bagikan" class="btn-gps-pill" aria-pressed="true"
           aria-label="Lokasi nyala, terlihat tim. Tap untuk mematikan"
           title="Lokasi nyala, terlihat tim. Tap untuk mematikan">
@@ -695,11 +824,11 @@
   </button>
 
   <nav id="action-bar" class="action-bar float-card" aria-label="Aksi utama">
-    <button type="button" id="btn-checkin" class="fab-checkin">📍 Check-in</button>
-    <button type="button" id="mode-brush" aria-pressed="false">🖌️ Brush</button>
-    <button type="button" id="btn-filter" aria-haspopup="dialog">🎛️ Filter</button>
-    <button type="button" id="btn-laporan" aria-haspopup="dialog">📋 Laporan</button>
-    <button type="button" id="btn-profil" aria-haspopup="dialog">👤 Profil</button>
+    <button type="button" id="btn-checkin" class="fab-checkin"><svg class="ic" aria-hidden="true"><use href="#i-pin"></use></svg> Check-in</button>
+    <button type="button" id="mode-brush" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-brush"></use></svg> Brush</button>
+    <button type="button" id="btn-filter" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg> Filter</button>
+    <button type="button" id="btn-laporan" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-clip"></use></svg> Laporan</button>
+    <button type="button" id="btn-profil" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-user"></use></svg> Profil</button>
   </nav>
 
   <div id="brush-panel" class="brush-panel float-card" aria-label="Toolbar brush arsir">
@@ -717,11 +846,11 @@
       <button type="button" class="preset" data-size="7" aria-pressed="false">
         <span class="line" style="height:7px"></span>Tebal
       </button>
-      <button type="button" id="mode-geser" class="btn-selesai" aria-pressed="true">✓ Selesai</button>
+      <button type="button" id="mode-geser" class="btn-selesai" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg> Selesai</button>
     </div>
     <div class="brush-actions">
-      <button type="button" id="btn-undo">↩️ Undo</button>
-      <button type="button" id="btn-eraser" aria-pressed="false">🧽 Penghapus</button>
+      <button type="button" id="btn-undo"><svg class="ic" aria-hidden="true"><use href="#i-undo"></use></svg> Undo</button>
+      <button type="button" id="btn-eraser" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-eraser"></use></svg> Penghapus</button>
       <button type="button" id="btn-clear-mine" class="danger">Hapus arsir saya</button>
     </div>
   </div>
@@ -732,7 +861,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="filter-title">Filter &amp; lapisan peta</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup filter">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup filter"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <div class="filter-rows">
     <button type="button" id="toggle-pin" class="switch" aria-pressed="true">
@@ -750,7 +879,7 @@
       </select>
     </span>
   </div>
-  <button type="button" id="btn-legend" class="btn btn-ghost" style="width:100%" aria-label="Buka legenda warna">🎨 Legenda warna</button>
+  <button type="button" id="btn-legend" class="btn btn-ghost" style="width:100%" aria-label="Buka legenda warna"><svg class="ic" aria-hidden="true"><use href="#i-palette"></use></svg> Legenda warna</button>
   <button type="button" class="btn btn-primary mt" data-close>Lihat peta</button>
 </section>
 
@@ -767,7 +896,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="checkin-title">Check-in kunjungan</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup form check-in">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup form check-in"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <p class="note info" id="checkin-location-note">Mengambil titik GPS…</p>
   <p id="checkin-error" class="form-error hidden" role="alert"></p>
@@ -809,7 +938,7 @@
       <label for="ci-member-email">Email warung / customer</label>
       <input id="ci-member-email" type="email" inputmode="email" autocomplete="off"
              placeholder="Contoh: warung@contoh.id">
-      <p class="hint">⚠️ Email ini akan menjadi email login member bila nomor belum terdaftar dan pendaftaran dilanjutkan. Pastikan email milik customer/warung, bukan emailmu.</p>
+      <p class="hint hint-warn"><svg class="ic" aria-hidden="true"><use href="#i-alert"></use></svg><span>Email ini akan menjadi email login member bila nomor belum terdaftar dan pendaftaran dilanjutkan. Pastikan email milik customer/warung, bukan emailmu.</span></p>
 
       <label class="consent-row" for="ci-member-consent">
         <input id="ci-member-consent" type="checkbox">
@@ -823,11 +952,11 @@
 
     <label>Hasil kunjungan</label>
     <div class="result-grid" role="group" aria-label="Hasil kunjungan">
-      <button type="button" data-hasil="new_member" aria-pressed="false">🟢 New Member</button>
-      <button type="button" data-hasil="reactive" aria-pressed="false">🟢 Reactive</button>
-      <button type="button" data-hasil="dikunjungi" aria-pressed="true">🟡 Sudah dikunjungi</button>
-      <button type="button" data-hasil="refuse" aria-pressed="false">🔴 Refuse</button>
-      <button type="button" data-hasil="tutup" aria-pressed="false">⚫ Tutup</button>
+      <button type="button" data-hasil="new_member" aria-pressed="false"><span class="status-dot" style="background:#16a34a" aria-hidden="true"></span>New Member</button>
+      <button type="button" data-hasil="reactive" aria-pressed="false"><span class="status-dot" style="background:#16a34a" aria-hidden="true"></span>Reactive</button>
+      <button type="button" data-hasil="dikunjungi" aria-pressed="true"><span class="status-dot" style="background:#eab308" aria-hidden="true"></span>Sudah dikunjungi</button>
+      <button type="button" data-hasil="refuse" aria-pressed="false"><span class="status-dot" style="background:#dc2626" aria-hidden="true"></span>Refuse</button>
+      <button type="button" data-hasil="tutup" aria-pressed="false"><span class="status-dot" style="background:#374151" aria-hidden="true"></span>Tutup</button>
     </div>
 
     <label for="ci-catatan">Catatan</label>
@@ -835,8 +964,8 @@
 
     <label>Foto warung</label>
     <div class="btn-row" style="margin-top:0">
-      <button type="button" id="btn-foto-kamera" class="btn btn-ghost">📷 Ambil Foto</button>
-      <button type="button" id="btn-foto-galeri" class="btn btn-ghost">🖼️ Pilih dari Galeri</button>
+      <button type="button" id="btn-foto-kamera" class="btn btn-ghost"><svg class="ic" aria-hidden="true"><use href="#i-camera"></use></svg> Ambil Foto</button>
+      <button type="button" id="btn-foto-galeri" class="btn btn-ghost"><svg class="ic" aria-hidden="true"><use href="#i-image"></use></svg> Pilih dari Galeri</button>
     </div>
     <input id="ci-foto-kamera" class="hidden" type="file" accept="image/*" capture="environment" aria-label="Ambil foto warung dengan kamera">
     <input id="ci-foto-galeri" class="hidden" type="file" accept="image/*" aria-label="Pilih foto warung dari galeri">
@@ -861,7 +990,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="search-title">Hasil pencarian</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup hasil pencarian">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup hasil pencarian"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <div id="search-results"></div>
 </section>
@@ -871,7 +1000,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="legend-title">Legenda warna</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup legenda">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup legenda"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <h3>Status pin toko</h3>
   <div class="legend-grid" id="legend-status"></div>
@@ -884,7 +1013,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="admin-title">Panel Admin</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup panel admin">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup panel admin"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <h3>Posisi tim</h3>
   <div id="admin-lokasi"></div>
@@ -902,7 +1031,7 @@
     <input id="admin-reset-pin" type="password" inputmode="numeric" autocomplete="off"
            pattern="[0-9]*" maxlength="12" placeholder="Contoh: 483920">
     <div class="btn-row mt">
-      <button type="button" id="btn-admin-reset-acak" class="btn btn-ghost">🎲 Acak PIN 6 digit</button>
+      <button type="button" id="btn-admin-reset-acak" class="btn btn-ghost"><svg class="ic" aria-hidden="true"><use href="#i-dice"></use></svg> Acak PIN 6 digit</button>
       <button type="button" id="btn-admin-reset-kirim" class="btn btn-primary">Tetapkan PIN baru</button>
       <button type="button" id="btn-admin-reset-batal" class="btn btn-ghost">Batal</button>
     </div>
@@ -914,7 +1043,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="profil-title">Profil saya</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup profil">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup profil"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
 
   <dl class="kv">
@@ -923,7 +1052,7 @@
   </dl>
 
   <p class="note hidden" id="profil-id-warning">
-    ⚠️ ID canvasser belum diisi. Cek Member di check-in belum bisa jalan sampai ID ini disimpan.
+    <svg class="ic" aria-hidden="true"><use href="#i-alert"></use></svg> ID canvasser belum diisi. Cek Member di check-in belum bisa jalan sampai ID ini disimpan.
   </p>
   <p id="profil-message" class="form-ok hidden" role="status" aria-live="polite"></p>
   <p id="profil-error" class="form-error hidden" role="alert"></p>
@@ -955,7 +1084,7 @@
   <div class="grab" aria-hidden="true"></div>
   <div class="sheet-head">
     <h2 id="laporan-title">Laporan harian</h2>
-    <button type="button" class="close-btn" data-close aria-label="Tutup laporan">✕</button>
+    <button type="button" class="close-btn" data-close aria-label="Tutup laporan"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
   </div>
   <p class="hint" style="margin-top:0">Kunjungan check-inmu tersusun per hari. Atur yang masuk laporan (maksimal 5 per hari), urutan, dan isian cepatnya, lalu download JSON untuk diedit dan di-export PPT di web Laporan Kerja SE.</p>
   <div class="lap-range">
@@ -963,13 +1092,13 @@
     <div><label for="lap-akhir">Tanggal akhir</label><input id="lap-akhir" type="date"></div>
   </div>
   <div id="lap-sales-wrap" class="hidden">
-    <label for="lap-sales">Sales (admin)</label>
+    <label for="lap-sales">Pilih sales</label>
     <select id="lap-sales" aria-label="Pilih sales untuk laporan"></select>
   </div>
   <button type="button" id="btn-lap-muat" class="btn btn-primary mt">Muat kunjungan</button>
   <p id="lap-status" class="hint" role="status" aria-live="polite"></p>
   <div id="lap-days"></div>
-  <button type="button" id="btn-lap-json" class="btn btn-primary mt">⬇️ Download JSON draft</button>
+  <button type="button" id="btn-lap-json" class="btn btn-primary mt"><svg class="ic" aria-hidden="true"><use href="#i-download"></use></svg> Download JSON draft</button>
   <a class="btn btn-ghost mt" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://akunsales.github.io/LaporanVisitPPTstatik/" target="_blank" rel="noopener">Buka web Laporan Kerja SE (edit + Export PPT)</a>
   <p class="hint">JSON berisi hari terpilih dengan 5 customer per hari (slot kosong dilengkapi), foto kunjungan ikut di dalam file. Di web satunya pilih Buka Draft, lalu atur dan Export PPT.</p>
 </section>
@@ -1643,7 +1772,7 @@ async function openDetail(id) {
   $("#detail-content").innerHTML = `
     <div class="sheet-head">
       <h2 id="detail-nama">${esc(t.nama)}</h2>
-      <button type="button" class="close-btn" data-close aria-label="Tutup detail toko">✕</button>
+      <button type="button" class="close-btn" data-close aria-label="Tutup detail toko"><svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     ${t.foto_url
       ? `<img class="detail-photo" src="${esc(t.foto_url)}" alt="Foto ${esc(t.nama)}">`
@@ -1665,11 +1794,11 @@ async function openDetail(id) {
     </dl>
     <div class="btn-row">
       ${wa && validWA(wa)
-        ? `<a class="btn btn-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">💬 WhatsApp toko</a>`
-        : `<button type="button" class="btn btn-ghost" disabled>💬 Tidak ada nomor</button>`}
-      <a class="btn btn-maps" href="${gmaps}" target="_blank" rel="noopener">🧭 Buka di Google Maps</a>
+        ? `<a class="btn btn-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-chat"></use></svg> WhatsApp toko</a>`
+        : `<button type="button" class="btn btn-ghost" disabled><svg class="ic" aria-hidden="true"><use href="#i-chat"></use></svg> Tidak ada nomor</button>`}
+      <a class="btn btn-maps" href="${gmaps}" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-compass"></use></svg> Buka di Google Maps</a>
     </div>
-    <button type="button" id="btn-checkin-existing" class="btn btn-primary mt">📍 Check-in di toko ini</button>
+    <button type="button" id="btn-checkin-existing" class="btn btn-primary mt"><svg class="ic" aria-hidden="true"><use href="#i-pin"></use></svg> Check-in di toko ini</button>
   `;
   openSheet("sheet-detail");
   $$("#sheet-detail [data-close]").forEach((b) => b.addEventListener("click", closeSheets));
@@ -1767,12 +1896,12 @@ function onGpsPosition(pos) {
   }
   if (firstFix) {
     toast(state.gpsFollow
-      ? "📍 Posisi kamu ketemu (akurasi ±" +
+      ? "Posisi kamu ketemu (akurasi ±" +
         Math.round(state.myPos.accuracy) + " m). Peta mengikuti kamu."
       : state.bagikanTim
-        ? "📍 Lokasi nyala otomatis, posisimu terlihat tim. " +
+        ? "Lokasi nyala otomatis, posisimu terlihat tim. " +
           "Tap tombol target kalau mau peta mengikuti kamu."
-        : "📍 GPS nyala otomatis, posisimu hanya terlihat admin " +
+        : "GPS nyala otomatis, posisimu hanya terlihat admin " +
           "(lokasi mati dari tim). Tap tombol target kalau mau peta mengikuti kamu.");
   }
 }
@@ -1850,7 +1979,7 @@ $("#btn-hide-ui").addEventListener("click", () => {
   btn.setAttribute("aria-pressed", hidden ? "true" : "false");
   btn.setAttribute("aria-label", hidden ? "Tampilkan UI" : "Sembunyikan UI");
   btn.title = hidden ? "Tampilkan UI" : "Sembunyikan UI";
-  btn.textContent = hidden ? "🙈" : "👁️";
+  btn.innerHTML = hidden ? '<svg class="ic" aria-hidden="true"><use href="#i-eye-off"></use></svg>' : '<svg class="ic" aria-hidden="true"><use href="#i-eye"></use></svg>';
   if (state.map) setTimeout(() => state.map.invalidateSize(), 60);
 });
 $("#btn-fullscreen").addEventListener("click", async () => {
@@ -3058,7 +3187,7 @@ function collapseMemberPanel() {
   const snap = state.memberSnapshot;
   if (!snap) return;
   $("#member-summary-text").textContent =
-    "📱 " + snap.phone + " · " + snap.email;
+    snap.phone + " · " + snap.email;
   $("#member-summary").classList.remove("hidden");
   $("#member-panel-fields").classList.add("hidden");
 }
@@ -3201,7 +3330,7 @@ async function handleDaftarMember(data) {
       state.registerFields = {};
       if (!$("#ci-nama").value.trim() && res.custName) $("#ci-nama").value = res.custName;
       showMemberResult("ok",
-        "<strong>✅ Member baru terdaftar</strong>" +
+        "<strong>Member baru terdaftar</strong>" +
         esc(res.message || "") +
         '<dl class="kv">' +
         "<dt>Cust Name</dt><dd>" + esc(res.custName || "—") + "</dd>" +
@@ -3214,7 +3343,7 @@ async function handleDaftarMember(data) {
       state.registerFields = {};
       if (!$("#ci-nama").value.trim() && res.custName) $("#ci-nama").value = res.custName;
       showMemberResult("ok",
-        "<strong>✅ Pendaftaran terkirim</strong>" +
+        "<strong>Pendaftaran terkirim</strong>" +
         esc(res.message || "Data tersimpan dan dikirim ke WhatsApp customer.") +
         '<dl class="kv">' +
         "<dt>Cust Name</dt><dd>" + esc(res.custName || "—") + "</dd>" +
@@ -3321,7 +3450,7 @@ async function handleCekMember() {
       }
       if (!$("#ci-telepon").value.trim()) $("#ci-telepon").value = phone;
       showMemberResult("ok",
-        "<strong>✅ Sudah terdaftar sebagai member</strong>" +
+        "<strong>Sudah terdaftar sebagai member</strong>" +
         '<dl class="kv">' +
         "<dt>Cust Name</dt><dd>" + esc(data.custName || "—") + "</dd>" +
         "<dt>Cust No.</dt><dd>" + esc(data.custNo || "—") + "</dd>" +
@@ -3559,7 +3688,7 @@ function openCheckin(existingToko) {
     state.checkin.speed = state.myPos.speed;
     state.checkin.sumberKoordinat = "gps";
     $("#checkin-location-note").textContent =
-      "📍 Titik GPS terkunci dari Lokasi saya (akurasi ±" +
+      "Titik GPS terkunci dari Lokasi saya (akurasi ±" +
       Math.round(state.myPos.accuracy) + " m). Check-in tercatat atas nama " +
       state.profile.nama + ".";
     openSheet("sheet-checkin");
@@ -3596,7 +3725,7 @@ function openCheckin(existingToko) {
       state.checkin.speed = Number.isFinite(pos.coords.speed) ? pos.coords.speed : null;
       state.checkin.sumberKoordinat = "gps";
       $("#checkin-location-note").textContent =
-        "📍 Titik GPS terkunci (akurasi ±" + Math.round(pos.coords.accuracy || 0) +
+        "Titik GPS terkunci (akurasi ±" + Math.round(pos.coords.accuracy || 0) +
         " m). Check-in tercatat atas nama " + state.profile.nama + ".";
       state.map.flyTo([state.checkin.lat, state.checkin.lng],
                       Math.max(state.map.getZoom(), 17));
@@ -3981,7 +4110,7 @@ async function handleCheckinSubmit(e) {
       if (dups.length > 0) {
         const first = dups[0];
         $("#dup-warning").innerHTML =
-          "<strong>⚠️ Kemungkinan warung yang sama sudah ada</strong>" +
+          "<strong>Kemungkinan warung yang sama sudah ada</strong>" +
           esc(first.t.nama) + " — " + Math.round(first.dist) + " meter dari titikmu. " +
           "Terakhir dikunjungi " + esc(profileName(first.t.last_visit_by)) +
           ", " + esc(fmtWaktu(first.t.last_visit_at)) + "." +
@@ -4230,7 +4359,7 @@ function lapRender() {
         const foto = k.foto_url || t.foto_url;
         return `<div class="lap-item" data-lap-id="${esc(k.id)}">
           ${foto ? `<img src="${esc(foto)}" alt="Foto ${esc(t.nama || "toko")}">`
-                 : '<div class="lap-foto-kosong" aria-hidden="true">🏪</div>'}
+                 : '<div class="lap-foto-kosong" aria-hidden="true"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-store"></use></svg></div>'}
           <div class="lap-main">
             <div class="lap-nama">${esc(t.nama || k.cust_name || "Toko")}</div>
             <div class="lap-meta">${esc(HASIL_LABEL[k.hasil] || k.hasil)} · Cust No. ${esc(k.cust_no || t.cust_no || "—")} · ${esc(fmtWaktu(k.created_at))}</div>
@@ -4388,7 +4517,7 @@ $("#btn-lap-json").addEventListener("click", async () => {
     toast("JSON draft terdownload. Buka di web Laporan Kerja SE lewat Buka Draft.");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⬇️ Download JSON draft";
+    btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-download"></use></svg> Download JSON draft';
   }
 });
 
